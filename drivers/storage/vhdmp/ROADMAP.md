@@ -12,7 +12,7 @@ VhdMount, VhdForeign, VhdLog (1152 checks, all matching Windows 11).
 Last full LiberNT arm64 run against the Windows 11 tables: UdfMount 5287/0, VirtDiskApi 784/0, VirtDiskHost
 128/0 (4 skipped, no EFS), VdiskDiskpart 96/0, DiskImageWmi 266/0, IsoScsi 1899/0, IsoMount 284/0, ShellMount
 24/0, ShellVhdMount 58/0, VhdMount 688/0, VhdLog 24/0, VhdScsi 1243/0, VirtDiskLetters 256/0; ShellImageEvents
-271/11, every failure one of the open items of section 5 (burn verb, delivery from session 0, removal latency).
+271/1, the burn verb of section 5.
 
 ## 1. UDF file system (`drivers/filesystems/udfs`)
 
@@ -164,17 +164,18 @@ Measured on the full Windows 11 desktop by the `VirtDiskApi`, `VirtDiskLetters` 
       is a LiberNT implementation now (`win32k/user/ntuser/broadcast.c`), sending as the documentation
       describes. Tests pin cross-thread broadcast delivery, the wake of `MsgWaitForMultipleObjects` by a message
       sent from another thread or process, and the volume interface notifications of a registered window.
-- [ ] On LiberNT the removal broadcast reaches a window about 8 s after the eject when that window's thread
-      sits in one long `MsgWaitForMultipleObjects` (it arrives within 250 ms when the thread pumps in short
-      slices); Windows 11 delivers it within the test's 8 s. The broadcast is synchronous, window by window, and
-      8 s is what a send costs on a window whose thread stops reading until it is judged hung; which window holds
-      it is not found yet. The six eject checks of `ShellImageEvents` fail until then.
-- [ ] Windows 11 delivers the Plug and Play service's `DBT_DEVNODES_CHANGED` broadcast to the windows of the user's
-      session, and a registered window gets the volume interface arrival even while its thread is blocked in the
-      attach (measured, `ShellImageEvents`). On LiberNT the service's broadcast stays in session 0 and its
-      notification to a registered window is dropped after the 2 s it waits (`DEVICE_EVENT_TIMEOUT` in the
-      ReactOS umpnpmgr, and win32k removes a timed-out sent message). Both need a way from session 0 into the
-      user sessions, which Windows takes through terminal services; LiberNT has none yet.
+- [x] The removal broadcast reached a window about 8 s after an eject: the tray's hot-plug handler slept 10 s in
+      its window procedure on every `DBT_DEVICEREMOVECOMPLETE` to show a balloon, and the broadcast waited there
+      until win32k judged the thread hung (found with a stack dump of every thread 3 s after a detach). The
+      balloon now follows only an eject the tray requested and a timer clears it
+      (`stobject/ejectballoon.cpp`).
+- [x] A registered window missed the volume interface arrival while its thread was blocked in the attach:
+      cfgmgr32 relays the events of a window registration from the window's own process, and the relay gave up
+      after 2 s. It waits now while the thread is not hung (`SMTO_NOTIMEOUTIFNOTHUNG`).
+- [x] `DBT_DEVNODES_CHANGED` reaches the user's session: the Plug and Play service queues each change to its
+      device event listeners as well, and Winlogon, which runs in every interactive session, broadcasts it to
+      the desktops of its session (`winlogon/devnodes.c`). Windows carries the broadcast through terminal
+      services, which LiberNT does not have.
 - [ ] File type icons: LiberNT has no `imageres.dll`; the types use shell32 drive icons, which follow the
       Fluent icon rule.
 - [x] Test `ShellImageEvents` (also pins which mount and burn verbs Windows 11 registers).
