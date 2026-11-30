@@ -126,7 +126,7 @@ BmStartApplication(
                             BM_STARTUP_OPTION,
                             Startup->Profile,
                             Startup->UndoUpdate ? L" " BM_UNDO_UPDATE_OPTION : L"");
-        Started = FwStartImage(Image, Size, Options, Cancelled);
+        Started = FwStartImage(Path, Image, Size, Options, Cancelled);
         if (!Started && !*Cancelled)
             FwPrint(L"%s did not start the operating system.\r\n", Path);
     }
