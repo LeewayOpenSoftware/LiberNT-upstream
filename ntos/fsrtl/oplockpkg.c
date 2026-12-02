@@ -1671,9 +1671,7 @@ NTAPI
 FsRtlInitializeOplock(
     _Inout_ POPLOCK Oplock)
 {
-    PAGED_CODE();
-
-    *Oplock = NULL;
+    UNREFERENCED_PARAMETER(Oplock);
 }
 
 VOID
