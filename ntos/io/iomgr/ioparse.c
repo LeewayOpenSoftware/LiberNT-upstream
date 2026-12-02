@@ -567,7 +567,7 @@ IopResolveReparse(
 
 NTSTATUS
 IopCheckTopDeviceHint(
-    _In_ PEXTENDED_DEVOBJ_EXTENSION DeviceExtension,
+    _In_ PDEVICE_OBJECT StackBase,
     _Inout_ PDEVICE_OBJECT *DeviceObject,
     _In_ POPEN_PACKET OpenPacket)
 {
@@ -576,7 +576,7 @@ IopCheckTopDeviceHint(
     Hint = OpenPacket->DriverCreateContext.DeviceObjectHint;
     if (Hint == NULL) return STATUS_INVALID_PARAMETER;
 
-    if (!IopVerifyDeviceObjectOnStack(DeviceExtension->DeviceObject, Hint))
+    if (!IopVerifyDeviceObjectOnStack(StackBase, Hint))
     {
         return STATUS_INVALID_DEVICE_OBJECT_PARAMETER;
     }
@@ -1145,7 +1145,6 @@ IopParseDeviceEx(
     IN POB_EXTENDED_PARSE_PARAMETERS ExtendedParameters,
     OUT PVOID *Object)
 {
-    PEXTENDED_DEVOBJ_EXTENSION DeviceExtension;
     PDEVICE_OBJECT DeviceObject = ParseObject;
     PDEVICE_OBJECT TargetDevice;
     POPEN_PACKET OpenPacket = Context;
@@ -1201,22 +1200,7 @@ IopParseDeviceEx(
     Status = IopReferenceDeviceObject(DeviceObject, OpenPacket);
     if (!NT_SUCCESS(Status)) return Status;
 
-    DeviceExtension = IoGetDevObjExtension(DeviceObject);
-
-    if (OpenPacket->InternalFlags & IOP_USE_TOP_LEVEL_DEVICE_HINT)
-    {
-        TargetDevice = DeviceObject;
-
-        Status = IopCheckTopDeviceHint(DeviceExtension,
-                                       &TargetDevice,
-                                       OpenPacket);
-        if (!NT_SUCCESS(Status))
-        {
-            IopDecrementDeviceObjectRef(DeviceObject, FALSE);
-            return Status;
-        }
-    }
-    else if (DeviceOnlyOpen &&
+    if (DeviceOnlyOpen &&
              (OpenPacket->RelatedFileObject == NULL) &&
              !(OpenPacket->CreateOptions & FILE_DIRECTORY_FILE) &&
              !((AccessState->RemainingDesiredAccess |
@@ -1260,6 +1244,20 @@ IopParseDeviceEx(
         {
             TargetDevice = IoGetAttachedDevice(DeviceObject);
         }
+    }
+
+    if (OpenPacket->InternalFlags & IOP_USE_TOP_LEVEL_DEVICE_HINT)
+    {
+        Status = IopCheckTopDeviceHint((Vpb != NULL) ? Vpb->DeviceObject : DeviceObject,
+                                       &TargetDevice,
+                                       OpenPacket);
+        if (!NT_SUCCESS(Status))
+        {
+            IopDecrementDeviceObjectRef(DeviceObject, FALSE);
+            if (Vpb != NULL) IopDereferenceVpbAndFree(Vpb);
+            return Status;
+        }
+        DirectOpen = FALSE;
     }
 
     Status = IopReferenceCreateTransaction(OpenPacket, AccessMode, &TxnParameters);
