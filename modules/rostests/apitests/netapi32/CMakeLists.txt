@@ -8,6 +8,7 @@ list(APPEND SOURCE
     NetStatisticsGet.c
     NetUserEnum.c
     NetUserGetLocalGroups.c
+    RemoteComputerSupports.c
     testlist.c)
 
 add_executable(netapi32_apitest ${SOURCE})
