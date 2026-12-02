@@ -1519,6 +1519,27 @@ FsRtlpLostFlagsForIrp(
     }
 }
 
+static
+ULONG
+FsRtlpLegacyExclusiveLoss(
+    _In_ PFSRTL_OPLOCK_STATE State,
+    _In_ PIO_STACK_LOCATION Stack,
+    _In_ ULONG ForcedLoss)
+{
+    ULONG Disposition;
+
+    if (ForcedLoss != 0 || Stack->MajorFunction != IRP_MJ_CREATE || State->ExclusiveGrant == NULL ||
+        !FlagOn(State->ExclusiveGrant->Kind, FSRTL_OPLOCK_LEVEL_1 | FSRTL_OPLOCK_BATCH))
+    {
+        return 0;
+    }
+
+    Disposition = (Stack->Parameters.Create.Options >> 24) & 0xFF;
+    if (Disposition == FILE_SUPERSEDE || Disposition == FILE_OVERWRITE || Disposition == FILE_OVERWRITE_IF)
+        return OPLOCK_LEVEL_CACHE_READ | OPLOCK_LEVEL_CACHE_WRITE | OPLOCK_LEVEL_CACHE_HANDLE;
+    return OPLOCK_LEVEL_CACHE_WRITE | OPLOCK_LEVEL_CACHE_HANDLE;
+}
+
 NTSTATUS
 NTAPI
 FsRtlpCheckOplockInternal(
@@ -1539,6 +1560,8 @@ FsRtlpCheckOplockInternal(
     BOOLEAN CompleteIfOplocked;
     GUID Key;
     ULONG Lost;
+    ULONG LegacyLost;
+    ULONG GrantLost;
 
     if (State == NULL) return STATUS_SUCCESS;
 
@@ -1565,7 +1588,8 @@ FsRtlpCheckOplockInternal(
 
     ExAcquireFastMutex(&State->Mutex);
 
-    if ((Lost == 0) || !FlagOn(FsRtlpHeldCacheLevel(State), Lost))
+    LegacyLost = FsRtlpLegacyExclusiveLoss(State, Stack, ForcedLoss);
+    if (((Lost == 0) || !FlagOn(FsRtlpHeldCacheLevel(State), Lost)) && (LegacyLost == 0))
     {
         ExReleaseFastMutex(&State->Mutex);
         return STATUS_SUCCESS;
@@ -1612,14 +1636,15 @@ FsRtlpCheckOplockInternal(
                             &Collected,
                             &AckNeeded);
 
+    GrantLost = (LegacyLost != 0) ? LegacyLost : Lost;
     if ((State->ExclusiveGrant != NULL) &&
-        FlagOn(State->ExclusiveGrant->CacheLevel, Lost) &&
+        FlagOn(State->ExclusiveGrant->CacheLevel, GrantLost) &&
         (IgnoreKeys ||
          !FsRtlpOplockKeysEqual(State->ExclusiveGrant, HasKey, &Key)))
     {
         if (FsRtlpBreakGrant(State,
                              State->ExclusiveGrant,
-                             Lost,
+                             GrantLost,
                              TRUE,
                              &Collected))
         {
