@@ -1600,7 +1600,9 @@ CdDispatchCreate(
         {
             if (Related->Server->Console)
             {
-                Status = STATUS_INVALID_HANDLE;
+                File->Type = CdFileConsole;
+                File->Console = Related->Server->Console;
+                File->Console->RefCount++;
             }
             else
             {
@@ -1630,7 +1632,7 @@ CdDispatchCreate(
         }
         else
         {
-            Status = STATUS_OBJECT_NAME_NOT_FOUND;
+            Status = STATUS_NOT_FOUND;
         }
     }
     else if (Server)
