@@ -1893,7 +1893,7 @@ SoftGpuDdiQueryAdapterInfo(
         Desc = (DXGK_PAGE_TABLE_LEVEL_DESC *)pQueryAdapterInfo->pOutputData;
         RtlZeroMemory(Desc, sizeof(*Desc));
         Desc->PageTableIndexBitCount = SOFTGPU_GPUVA_INDEX_BITS;
-        Desc->PageTableSegmentId = SOFTGPU_SEGMENT_ID;
+        Desc->PageTableSegmentId = Device->RenderOnly ? 0 : SOFTGPU_SEGMENT_ID;
         Desc->PagingProcessPageTableSegmentId = 0;
         Desc->PageTableSizeInBytes = (1u << SOFTGPU_GPUVA_INDEX_BITS) * (UINT)sizeof(DXGK_PTE);
         Desc->PageTableAlignmentInBytes = PAGE_SIZE;
