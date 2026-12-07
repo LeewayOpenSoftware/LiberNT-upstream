@@ -38,6 +38,17 @@ static void TestBackdrop(BOOL Remote, ULONG Type, ULONG Region, ULONG ExpectedTy
        Settings.Effects);
 }
 
+static void TestTransientSolid(void)
+{
+    DWM_SETTINGS Settings = {DWM_EFFECT_ALL, FALSE, NULL, TRUE};
+    DWM_WIN Window;
+
+    InitWindow(&Window, DWM_BACKDROP_TRANSIENT, DWM_BACKDROP_REGION_WINDOW);
+    DwmSettingsApplyWindow(&Settings, &Window);
+    ok(Window.BlurFlags & DWM_BLUR_DISABLE_FILTER, "remote transient backdrop keeps its filter: 0x%lx\n",
+       Window.BlurFlags);
+}
+
 static void TestBlur(BOOL Remote, BOOL ExpectFilter)
 {
     DWM_SETTINGS Settings = {DWM_EFFECT_ALL, FALSE, NULL, Remote};
@@ -75,7 +86,9 @@ START_TEST(remote_materials)
                  DWM_BACKDROP_REGION_WINDOW, 200);
     TestBackdrop(TRUE, DWM_BACKDROP_MAIN, DWM_BACKDROP_REGION_WINDOW, DWM_BACKDROP_NONE, 0, 255);
     TestBackdrop(TRUE, DWM_BACKDROP_TABBED, DWM_BACKDROP_REGION_NONCLIENT, DWM_BACKDROP_NONE, 0, 255);
-    TestBackdrop(TRUE, DWM_BACKDROP_TRANSIENT, DWM_BACKDROP_REGION_WINDOW, DWM_BACKDROP_NONE, 0, 255);
+    TestBackdrop(TRUE, DWM_BACKDROP_TRANSIENT, DWM_BACKDROP_REGION_WINDOW, DWM_BACKDROP_TRANSIENT,
+                 DWM_BACKDROP_REGION_WINDOW, 200);
+    TestTransientSolid();
     TestBackdrop(TRUE, DWM_BACKDROP_NONE, 0, DWM_BACKDROP_NONE, 0, 200);
     TestBlur(FALSE, TRUE);
     TestBlur(TRUE, FALSE);
