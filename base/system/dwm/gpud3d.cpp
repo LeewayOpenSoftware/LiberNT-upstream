@@ -1784,7 +1784,8 @@ BOOL DrawLayer(const DWM_WIN *Window, const BYTE *Pixels, BOOL Client, LONG Orig
     Data.SourceSize[1] = Client ? Window->DxHeight : Window->cy;
     Data.SourceSize[2] = Alpha;
     Data.SourceSize[3] = (FLOAT)OwnerRadius;
-    Data.SourceScale[2] = Client && Window->DxFormat == DWM_DX_FORMAT_R16G16B16A16_FLOAT;
+    /* A foreign client arrives already converted to sRGB BGRA8 by its readback. */
+    Data.SourceScale[2] = Client && Window->DxFormat == DWM_DX_FORMAT_R16G16B16A16_FLOAT && !ForeignAdapter(Window);
     if (Client && Window->DxWidth != 0 && Window->DxHeight != 0 &&
         Window->DxSourceWidth != 0 && Window->DxSourceHeight != 0 &&
         (Window->DxSourceX != 0 || Window->DxSourceY != 0 ||
@@ -3014,7 +3015,7 @@ DwmD3dVisualDrawSurface(const DWM_VISUAL_SURFACE_DESC *SurfaceDesc,
     Data.SourceSize[0] = (FLOAT)SurfaceDesc->Width;
     Data.SourceSize[1] = (FLOAT)SurfaceDesc->Height;
     Data.SourceSize[2] = Opacity;
-    Data.SourceScale[2] = SurfaceDesc->Format == DWM_DX_FORMAT_R16G16B16A16_FLOAT ? 1.0f : 0.0f;
+    Data.SourceScale[2] = SurfaceDesc->Format == DWM_DX_FORMAT_R16G16B16A16_FLOAT && !GpuSurf->Foreign ? 1.0f : 0.0f;
     Data.Flags[0] = 0.0f;
     Data.Flags[3] = NearestFilter ? 1.0f : 0.0f;
     if (Premultiplied)
