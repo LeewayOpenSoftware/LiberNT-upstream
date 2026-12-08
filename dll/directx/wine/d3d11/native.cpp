@@ -7598,6 +7598,7 @@ public:
     static DWORD WINAPI DestroyPending(void *);
     HRESULT RetirePublication();
     HANDLE ReleaseEvent(NativeTexture2D *texture, D3DKMT_HANDLE *share);
+    HRESULT CropSource(NativeTexture2D *texture, NativeTexture2D **region);
     bool Released(NativeTexture2D *texture);
     HRESULT WaitForRelease(NativeTexture2D *texture);
     bool AllReleased(DWORD timeout);
@@ -7936,9 +7937,44 @@ void NativeSwapChain::DestroyDCompSurface()
     (void)AllReleased(5000);
 }
 
+/* The source region at the buffer origin, copied out when it is smaller than the buffer. */
+HRESULT NativeSwapChain::CropSource(NativeTexture2D *texture, NativeTexture2D **region)
+{
+    *region = texture;
+    if (!source_width || !source_height ||
+            (source_width >= texture->desc.Width && source_height >= texture->desc.Height))
+        return S_OK;
+    if (crop_texture && (crop_texture->desc.Width != source_width || crop_texture->desc.Height != source_height))
+    {
+        crop_texture->Drop();
+        crop_texture = NULL;
+    }
+    if (!crop_texture)
+    {
+        D3D11_TEXTURE2D_DESC crop_desc = texture->desc;
+        ID3D11Texture2D *created = NULL;
+        crop_desc.Width = source_width;
+        crop_desc.Height = source_height;
+        crop_desc.MiscFlags = composition ? D3D11_RESOURCE_MISC_SHARED : 0;
+        HRESULT hr = device->CreateTexture(&crop_desc, NULL, &created, true);
+        if (FAILED(hr)) return hr;
+        crop_texture = static_cast<NativeTexture2D *>(created);
+        crop_texture->Retain();
+        created->Release();
+    }
+    HRESULT hr = WaitForRelease(crop_texture);
+    if (FAILED(hr)) return hr;
+    D3D11_BOX box = {0, 0, 0, source_width, source_height, 1};
+    device->context->CopySubresourceRegion(crop_texture, 0, 0, 0, 0, texture, 0, &box);
+    *region = crop_texture;
+    return S_OK;
+}
+
 HRESULT NativeSwapChain::PublishDComp(NativeTexture2D *texture)
 {
     HRESULT hr = EnsureDCompSurface();
+    if (FAILED(hr)) return hr;
+    hr = CropSource(texture, &texture);
     if (FAILED(hr)) return hr;
     DXGI_FORMAT format = texture->desc.Format;
     if (format == DXGI_FORMAT_B8G8R8A8_UNORM_SRGB) format = DXGI_FORMAT_B8G8R8A8_UNORM;
@@ -7959,8 +7995,8 @@ HRESULT NativeSwapChain::PublishDComp(NativeTexture2D *texture)
     req.GlobalShare = shared;
     req.Info.Magic = DWM_DX_SURFACE_INFO_MAGIC;
     req.Info.Version = DWM_DX_SURFACE_INFO_VERSION_GPU;
-    req.Info.Width = desc.Width;
-    req.Info.Height = desc.Height;
+    req.Info.Width = texture->desc.Width;
+    req.Info.Height = texture->desc.Height;
     req.Info.Format = format;
     req.Flags = DWM_DCOMP_SURFACE_RETAINED;
     if (desc.AlphaMode == DXGI_ALPHA_MODE_PREMULTIPLIED)
@@ -8565,36 +8601,8 @@ HRESULT NativeSwapChain::PublishForeign(NativeTexture2D *texture)
         }
     }
     NativeTexture2D *region = texture;
-    if (SUCCEEDED(hr) && source_width && source_height &&
-            (source_width < texture->desc.Width || source_height < texture->desc.Height))
-    {
-        if (crop_texture && (crop_texture->desc.Width != source_width || crop_texture->desc.Height != source_height))
-        {
-            crop_texture->Drop();
-            crop_texture = NULL;
-        }
-        if (!crop_texture)
-        {
-            D3D11_TEXTURE2D_DESC crop_desc = texture->desc;
-            ID3D11Texture2D *created = NULL;
-            crop_desc.Width = source_width;
-            crop_desc.Height = source_height;
-            crop_desc.MiscFlags = 0;
-            hr = device->CreateTexture(&crop_desc, NULL, &created, true);
-            if (SUCCEEDED(hr))
-            {
-                crop_texture = static_cast<NativeTexture2D *>(created);
-                crop_texture->Retain();
-                created->Release();
-            }
-        }
-        if (SUCCEEDED(hr))
-        {
-            D3D11_BOX box = {0, 0, 0, source_width, source_height, 1};
-            device->context->CopySubresourceRegion(crop_texture, 0, 0, 0, 0, texture, 0, &box);
-            region = crop_texture;
-        }
-    }
+    if (SUCCEEDED(hr))
+        hr = CropSource(texture, &region);
     /* The render adapter cannot make the compositor's window surface: draw the frame into the window instead */
     if (window_write) return SUCCEEDED(hr) ? WriteWindow(region) : hr;
     RECT rect = {};
