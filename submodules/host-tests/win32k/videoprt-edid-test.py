@@ -168,7 +168,7 @@ static void NoMonitor(void) { Address = 0x40; CHECK(!VideoPortDDCMonitorHelper(N
 static void BadHeader(void) { Edid[0] = 1; CHECK(!VideoPortDDCMonitorHelper(NULL, &Control, Buffer, 128) && Buffer[0] == 1); }
 static void HeldAddress(void) { HoldAfter = 9; CHECK(!VideoPortDDCMonitorHelper(NULL, &Control, Buffer, 128) && Clocks >= 9 && Micro < 100000); }
 static void HeldOffset(void) { HoldAfter = 18; CHECK(!VideoPortDDCMonitorHelper(NULL, &Control, Buffer, 128) && Clocks >= 18 && Micro < 100000 && Released()); }
-static void HeldRead(void) { HoldAfter = 400; CHECK(!VideoPortDDCMonitorHelper(NULL, &Control, Buffer, 128) && Clocks >= 400 && Micro < 100000 && Released()); }
+static void HeldRead(void) { HoldAfter = 400; CHECK(!VideoPortDDCMonitorHelper(NULL, &Control, Buffer, 128) && Clocks >= 400 && Micro < 100000 && MasterClock && MasterData); }
 
 static int Enabled;
 static void Bios(PVOID Context, INT10_BIOS_ARGUMENTS *Registers)
