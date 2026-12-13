@@ -1782,7 +1782,8 @@ DxgkpPresent(
 
     Status = DxgkpQueuePresent(Adapter, &Entry, &PresentId);
 
-    if (!NT_SUCCESS(Status) && Status != STATUS_DEVICE_BUSY)
+    if (!NT_SUCCESS(Status) && Status != STATUS_DEVICE_BUSY &&
+        Status != STATUS_GRAPHICS_PRESENT_OCCLUDED)
     {
         DXGKRNL_WARN("DxgkPresent: DxgkpQueuePresent returned 0x%08lX\n",
                      Status);
