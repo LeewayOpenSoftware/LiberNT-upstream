@@ -26,6 +26,11 @@ if(Python3_Interpreter_FOUND)
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/ks-release-test.py
             --root ${REACTOS_HOST_SOURCE_ROOT} --cc ${CMAKE_C_COMPILER} --case ${KS_CASE})
     endforeach()
+    foreach(KS_ALLOCATION_CASE extra_data device_reference)
+        add_test(NAME audio.ks_allocation.${KS_ALLOCATION_CASE}
+            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/ks-allocation-test.py
+            --root ${REACTOS_HOST_SOURCE_ROOT} --cc ${CMAKE_C_COMPILER} --case ${KS_ALLOCATION_CASE})
+    endforeach()
     foreach(HDA_CASE running tag again)
         add_test(NAME audio.hdaudbus_unregister.${HDA_CASE}
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/hdaudbus-unregister-test.py
