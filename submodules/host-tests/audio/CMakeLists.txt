@@ -17,6 +17,9 @@ add_executable(wavert_refill_test wavert-refill-test.cpp)
 add_test(NAME audio.wavert_refill COMMAND wavert_refill_test)
 find_package(Python3 QUIET COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)
+    add_test(NAME audio.portcls_dmus_package
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/portcls-dmus-package-test.py
+        --root ${REACTOS_HOST_SOURCE_ROOT} --cxx ${CMAKE_CXX_COMPILER})
     add_test(NAME audio.ks_create
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/ks-create-test.py
         --root ${REACTOS_HOST_SOURCE_ROOT} --cc ${CMAKE_C_COMPILER})
