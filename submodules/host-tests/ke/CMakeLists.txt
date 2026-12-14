@@ -28,6 +28,8 @@ if(Python3_Interpreter_FOUND)
     endforeach()
     add_test(NAME ke.empty_yield_pacing COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/empty-yield-pacing-test.py
         --root ${REACTOS_HOST_SOURCE_ROOT} --cc ${CMAKE_C_COMPILER})
+    add_test(NAME ke.ob_rollback_handle_count COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/ob-rollback-handle-count-test.py
+        --root ${REACTOS_HOST_SOURCE_ROOT} --cc ${CMAKE_C_COMPILER})
     foreach(FAILED_CASE vfat_open_root vfat_open_path vfat_open_root_path vfat_directory_entry vfat_create_fatx_entry
                         vfat_create_fat_entry vfat_create_fat_entry_two_clusters vfat_create_fat_entry_second_pin
                         vfat_create_fat_directory vfat_create_fat_directory_pin vfat_read_label vfat_write_label
