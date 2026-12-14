@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # PROJECT:     LiberNT host-native tests
-# LICENSE:     GPL-3.0-or-later (https://spdx.org/licenses/GPL-3.0-or-later)
+# LICENSE:     GPL-2.0-or-later (https://spdx.org/licenses/GPL-2.0-or-later)
 # PURPOSE:     Read the EDID of a simulated monitor over I2C
 # COPYRIGHT:   Copyright 2026 LiberNT
 import argparse
@@ -54,16 +54,19 @@ typedef struct { struct { PVOID Context; void (*Int10CallBios)(PVOID, INT10_BIOS
 static const char *Title = "";
 static int Cases, Failures, Micro, ClockChange, Shortest = 1000;
 
-static void KeStallExecutionProcessor(ULONG Time) { Micro += Time; }
-static void KeDelayExecutionThread(int Mode, BOOLEAN Alertable, PLARGE_INTEGER Time) { if (Time->QuadPart < 0) Micro += -Time->QuadPart / 10; }
+static void Wait(int Time);
+static void KeStallExecutionProcessor(ULONG Time) { Wait(Time); }
+static void KeDelayExecutionThread(int Mode, BOOLEAN Alertable, PLARGE_INTEGER Time) { if (Time->QuadPart < 0) Wait(-Time->QuadPart / 10); }
 
 static UCHAR Edid[128];
 static int Address = 0xA0, HoldAfter = -1, Clocks;
 static int MasterClock = 1, MasterData = 1, DeviceData = 1;
+/* The device can keep the clock low for a time after it fell the given time, or each time for StretchAt -1 */
+static int StretchAt, StretchTime, Falls, HeldUntil, Level = 1;
 static enum { Idle, Receive, AckOut, Send, AckIn } State;
 static int Shift, Bits, First, Sending, Acked, Position, Stopped;
 
-static int Held(void) { return HoldAfter >= 0 && Clocks >= HoldAfter; }
+static int Held(void) { return Micro < HeldUntil; }
 static int Data(void) { return MasterData && DeviceData; }
 static int Clock(void) { return MasterClock && !Held(); }
 static void Drive(void) { DeviceData = Edid[Position % 128] >> (7 - Bits) & 1; }
@@ -118,24 +121,44 @@ static void Fall(void)
             Drive();
     }
 }
-static void SetClock(PVOID Context, UCHAR Level)
+/* What the line does, not what the host asks for, moves the device on */
+static void Follow(void)
 {
-    if (Level == MasterClock)
+    int When = HeldUntil > ClockChange && HeldUntil < Micro && Clock() ? HeldUntil : Micro;
+
+    if (Clock() == Level)
         return;
-    if (Micro - ClockChange < Shortest)
-        Shortest = Micro - ClockChange;
-    ClockChange = Micro;
-    MasterClock = Level;
+    Level = !Level;
+    if (When - ClockChange < Shortest)
+        Shortest = When - ClockChange;
+    ClockChange = When;
     if (Level)
+    {
         Rise();
-    else
-        Fall();
+        return;
+    }
+    Falls++;
+    if (HoldAfter >= 0 && Clocks >= HoldAfter)
+        HeldUntil = 0x7fffffff;
+    else if (StretchTime && (StretchAt == -1 || StretchAt == Falls))
+        HeldUntil = Micro + StretchTime;
+    Fall();
 }
-static void SetData(PVOID Context, UCHAR Level)
+static void Wait(int Time)
+{
+    Micro += Time;
+    Follow();
+}
+static void SetClock(PVOID Context, UCHAR High)
+{
+    MasterClock = High;
+    Follow();
+}
+static void SetData(PVOID Context, UCHAR High)
 {
     int Before = Data();
-    MasterData = Level;
-    if (!MasterClock || Data() == Before)
+    MasterData = High;
+    if (!Level || Data() == Before)
         return;
     if (Data())
     {
@@ -166,9 +189,44 @@ static void ShortBuffer(void) { CHECK(!VideoPortDDCMonitorHelper(NULL, &Control,
 static void WrongSize(void) { Control.Size = sizeof(PVOID); CHECK(!VideoPortDDCMonitorHelper(NULL, &Control, Buffer, 128) && Buffer[0] == 0xEE && !Clocks); }
 static void NoMonitor(void) { Address = 0x40; CHECK(!VideoPortDDCMonitorHelper(NULL, &Control, Buffer, 128) && Clocks && Released()); }
 static void BadHeader(void) { Edid[0] = 1; CHECK(!VideoPortDDCMonitorHelper(NULL, &Control, Buffer, 128) && Buffer[0] == 1); }
-static void HeldAddress(void) { HoldAfter = 9; CHECK(!VideoPortDDCMonitorHelper(NULL, &Control, Buffer, 128) && Clocks >= 9 && Micro < 100000); }
-static void HeldOffset(void) { HoldAfter = 18; CHECK(!VideoPortDDCMonitorHelper(NULL, &Control, Buffer, 128) && Clocks >= 18 && Micro < 100000 && Released()); }
-static void HeldRead(void) { HoldAfter = 400; CHECK(!VideoPortDDCMonitorHelper(NULL, &Control, Buffer, 128) && Clocks >= 400 && Micro < 100000 && MasterClock && MasterData); }
+static void HeldFrom(int Clock)
+{
+    HoldAfter = Clock;
+    CHECK(!VideoPortDDCMonitorHelper(NULL, &Control, Buffer, 128) && Clocks == Clock && Micro < 100000 && MasterClock && MasterData);
+}
+static void HeldAddress(void) { HeldFrom(8); }
+static void HeldOffset(void) { HeldFrom(17); }
+static void HeldBit(void) { HeldFrom(12); }
+static void HeldRead(void) { HeldFrom(400); }
+
+static int StretchedRead(int At, int Time)
+{
+    Micro = ClockChange = Clocks = Falls = HeldUntil = Position = Stopped = Acked = 0;
+    MasterClock = MasterData = DeviceData = Level = 1;
+    State = Idle;
+    Shortest = 1000;
+    StretchAt = At;
+    StretchTime = Time;
+    memset(Buffer, 0xEE, sizeof(Buffer));
+    return VideoPortDDCMonitorHelper(NULL, &Control, Buffer, 128) && Full(Buffer) && Released() && Shortest >= 5;
+}
+/* Each clock of a whole read once: the bits and acknowledgements in both directions, the second start and the stop */
+static void StretchedOnce(int Time)
+{
+    int At, Last;
+
+    CHECK(StretchedRead(0, 0));
+    Last = Falls;
+    for (At = 1; At <= Last; At++)
+    {
+        if (!StretchedRead(At, Time))
+            printf("clock %d of %d\n", At, Last);
+        CHECK(StretchedRead(At, Time));
+    }
+}
+static void StretchedShort(void) { StretchedOnce(21); }
+static void StretchedLong(void) { StretchedOnce(5000); }
+static void StretchedAlways(void) { CHECK(StretchedRead(-1, 21)); CHECK(StretchedRead(-1, 100)); }
 
 static int Enabled;
 static void Bios(PVOID Context, INT10_BIOS_ARGUMENTS *Registers)
@@ -232,7 +290,11 @@ int main(void)
     Run("wrong header", BadHeader);
     Run("clock held after the address", HeldAddress);
     Run("clock held after the offset", HeldOffset);
+    Run("clock held in a bit of the offset", HeldBit);
     Run("clock held while reading", HeldRead);
+    Run("one clock stretched by 21 microseconds", StretchedShort);
+    Run("one clock stretched by 5 milliseconds", StretchedLong);
+    Run("every clock stretched", StretchedAlways);
     Run("through the BIOS", BiosRead);
     Run("through the BIOS, no monitor", BiosNoMonitor);
     printf("%d cases, %d failures\n", Cases, Failures);
