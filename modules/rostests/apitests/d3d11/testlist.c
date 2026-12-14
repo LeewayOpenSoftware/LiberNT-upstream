@@ -33,6 +33,7 @@ extern void func_texture_rules(void);
 extern void func_uav_slots(void);
 extern void func_va_bits(void);
 extern void func_variant_heap(void);
+extern void func_exit_busy(void);
 extern void func_video_decode(void);
 extern void func_video_process(void);
 extern void func_viewport_rules(void);
@@ -75,6 +76,7 @@ const struct test winetest_testlist[] =
     { "uav_slots", func_uav_slots },
     { "va_bits", func_va_bits },
     { "variant_heap", func_variant_heap },
+    { "exit_busy", func_exit_busy },
     { "video_decode", func_video_decode },
     { "video_process", func_video_process },
     { "viewport_rules", func_viewport_rules },
