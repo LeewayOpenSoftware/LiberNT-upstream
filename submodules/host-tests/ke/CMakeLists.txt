@@ -26,6 +26,11 @@ if(Python3_Interpreter_FOUND)
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/user-name-capture-test.py
             --root ${REACTOS_HOST_SOURCE_ROOT} --cc ${CMAKE_C_COMPILER} --case ${CAPTURE_CASE})
     endforeach()
+    foreach(NTOS_REGISTRY_CASE auto_reboot dump_policy dump_partition brand_string time_zone)
+        add_test(NAME ke.ntos_registry_type.${NTOS_REGISTRY_CASE}
+            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/ntos-registry-type-test.py
+            --root ${REACTOS_HOST_SOURCE_ROOT} --cc ${CMAKE_C_COMPILER} --case ${NTOS_REGISTRY_CASE})
+    endforeach()
     add_test(NAME ke.empty_yield_pacing COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/empty-yield-pacing-test.py
         --root ${REACTOS_HOST_SOURCE_ROOT} --cc ${CMAKE_C_COMPILER})
     foreach(FAILED_CASE vfat_open_root vfat_open_path vfat_open_root_path vfat_directory_entry vfat_create_fatx_entry
