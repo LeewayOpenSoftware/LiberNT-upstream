@@ -31,6 +31,9 @@ if(Python3_Interpreter_FOUND)
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/hdaudbus-unregister-test.py
             --root ${REACTOS_HOST_SOURCE_ROOT} --cxx ${CMAKE_CXX_COMPILER} --case ${HDA_CASE})
     endforeach()
+    add_test(NAME audio.sysaudio_remove
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/sysaudio-remove-test.py
+        --root ${REACTOS_HOST_SOURCE_ROOT} --cc ${CMAKE_C_COMPILER})
     foreach(NOTIFY_CASE delivered self idle)
         add_test(NAME audio.mmdevapi_unregister.${NOTIFY_CASE}
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/mmdevapi-unregister-test.py
