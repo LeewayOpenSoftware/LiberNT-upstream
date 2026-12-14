@@ -8096,6 +8096,17 @@ RxSpinUpRequestsDispatcher(
 
             DPRINT("Workqueue: calling %p(%p)\n", WorkItem->WorkerRoutine, WorkItem->Parameter);
             WorkItem->WorkerRoutine(WorkItem->Parameter);
+
+            KeAcquireSpinLock(&RxDispatcher->SpinUpRequestsLock, &OldIrql);
+            if (!IsListEmpty(&RxDispatcher->SpinUpRequests))
+            {
+                ListEntry = RemoveHeadList(&RxDispatcher->SpinUpRequests);
+            }
+            else
+            {
+                ListEntry = &RxDispatcher->SpinUpRequests;
+            }
+            KeReleaseSpinLock(&RxDispatcher->SpinUpRequestsLock, OldIrql);
         }
     } while (RxDispatcher->State == RxDispatcherActive);
 
