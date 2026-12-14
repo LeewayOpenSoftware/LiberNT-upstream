@@ -53,6 +53,7 @@ option(HOST_TEST_COMBASE "Run native component category tests" ON)
 option(HOST_TEST_WIN32K "Run native window manager message queue tests" ON)
 option(HOST_TEST_SETUP "Build native Setup helper tests" ON)
 option(HOST_TEST_SETUPAPI "Run native device installation tests" ON)
+option(HOST_TEST_WDFLDR "Run native driver framework loader tests" ON)
 option(HOST_TEST_EXFAT "Run native exFAT driver tests" ON)
 option(HOST_TEST_EXT4 "Build native ext4 driver core tests" ON)
 option(HOST_TEST_USB "Build native USB host controller tests" ON)
@@ -110,6 +111,10 @@ endif()
 
 if(BUILD_TESTING AND HOST_TEST_SETUPAPI)
     add_subdirectory(setupapi)
+endif()
+
+if(BUILD_TESTING AND HOST_TEST_WDFLDR)
+    add_subdirectory(wdfldr)
 endif()
 
 if(BUILD_TESTING AND HOST_TEST_EXFAT)
