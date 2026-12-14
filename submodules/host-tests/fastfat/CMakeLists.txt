@@ -23,3 +23,6 @@ foreach(suite IN ITEMS geometry relocate)
     target_compile_features(fastfat_${suite} PRIVATE c_std_11)
     add_test(NAME fastfat.${suite} COMMAND fastfat_${suite})
 endforeach()
+
+add_test(NAME fastfat.explicit_access COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/explicit-access-test.py
+    --root ${REACTOS_HOST_SOURCE_ROOT} --cc ${CMAKE_C_COMPILER})
