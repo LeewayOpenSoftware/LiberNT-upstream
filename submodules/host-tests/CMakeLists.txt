@@ -48,6 +48,7 @@ option(HOST_TEST_MBEDTLS "Build native Mbed TLS dispatch tests" ON)
 option(HOST_TEST_LSASRV "Run native local security authority tests" ON)
 option(HOST_TEST_NDIS "Build native NDIS WDI tests" ON)
 option(HOST_TEST_VMBUS "Run native VMBus protocol tests" ON)
+option(HOST_TEST_NETIO "Run native network I/O subsystem tests" ON)
 option(HOST_TEST_DHCPCSVC "Build native DHCP client tests" ON)
 option(HOST_TEST_KDNET "Run native network debugger transport tests" ON)
 option(HOST_TEST_DNSAPI "Run native DNS client tests" ON)
@@ -179,6 +180,10 @@ endif()
 
 if(BUILD_TESTING AND HOST_TEST_VMBUS)
     add_subdirectory(vmbus)
+endif()
+
+if(BUILD_TESTING AND HOST_TEST_NETIO)
+    add_subdirectory(netio)
 endif()
 
 if(BUILD_TESTING AND HOST_TEST_ACPI)
