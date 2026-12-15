@@ -76,6 +76,7 @@ list(APPEND SOURCE
     DpcBehaviorRegistry.c
     DebugRegisters.c
     ExFatRename.c
+    ExFatOverwrite.c
     FileStatInformation.c
     arm64_chpe.c
     wow64_startup.c
