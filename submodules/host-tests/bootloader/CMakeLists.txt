@@ -8,6 +8,9 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME bootloader.screen_log_entry COMMAND ${Python3_EXECUTABLE}
         ${CMAKE_CURRENT_SOURCE_DIR}/screen-log-entry-test.py --root ${REACTOS_HOST_SOURCE_ROOT} --cmake ${CMAKE_COMMAND})
     set_tests_properties(bootloader.screen_log_entry PROPERTIES TIMEOUT 60)
+    add_test(NAME bootloader.install_template_debug COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/install-template-debug-test.py --root ${REACTOS_HOST_SOURCE_ROOT} --cmake ${CMAKE_COMMAND})
+    set_tests_properties(bootloader.install_template_debug PROPERTIES TIMEOUT 60)
     add_test(NAME bootloader.rpi4_firmware_default COMMAND ${Python3_EXECUTABLE}
         ${CMAKE_CURRENT_SOURCE_DIR}/rpi4-firmware-default-test.py --root ${REACTOS_HOST_SOURCE_ROOT})
     add_test(NAME bootloader.gop_scan_line COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/gop-scanline-test.py
