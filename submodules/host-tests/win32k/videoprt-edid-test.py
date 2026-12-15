@@ -199,7 +199,7 @@ static void HeldOffset(void) { HeldFrom(17); }
 static void HeldBit(void) { HeldFrom(12); }
 static void HeldRead(void) { HeldFrom(400); }
 
-static int StretchedRead(int At, int Time)
+static void Reset(int At, int Time)
 {
     Micro = ClockChange = Clocks = Falls = HeldUntil = Position = Stopped = Acked = 0;
     MasterClock = MasterData = DeviceData = Level = 1;
@@ -208,7 +208,22 @@ static int StretchedRead(int At, int Time)
     StretchAt = At;
     StretchTime = Time;
     memset(Buffer, 0xEE, sizeof(Buffer));
+}
+static int StretchedRead(int At, int Time)
+{
+    Reset(At, Time);
     return VideoPortDDCMonitorHelper(NULL, &Control, Buffer, 128) && Full(Buffer) && Released() && Shortest >= 5;
+}
+/* The clock stays low at the last edge, the one of the stop condition */
+static void HeldStop(void)
+{
+    int Total;
+
+    CHECK(StretchedRead(0, 0));
+    Total = Clocks;
+    Reset(0, 0);
+    HoldAfter = Total - 1;
+    CHECK(!VideoPortDDCMonitorHelper(NULL, &Control, Buffer, 128) && Clocks == Total - 1 && Micro < 100000 && MasterClock && MasterData);
 }
 /* Each clock of a whole read once: the bits and acknowledgements in both directions, the second start and the stop */
 static void StretchedOnce(int Time)
@@ -292,6 +307,7 @@ int main(void)
     Run("clock held after the offset", HeldOffset);
     Run("clock held in a bit of the offset", HeldBit);
     Run("clock held while reading", HeldRead);
+    Run("clock held at the stop", HeldStop);
     Run("one clock stretched by 21 microseconds", StretchedShort);
     Run("one clock stretched by 5 milliseconds", StretchedLong);
     Run("every clock stretched", StretchedAlways);
