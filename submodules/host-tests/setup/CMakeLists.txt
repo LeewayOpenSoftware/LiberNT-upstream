@@ -19,3 +19,6 @@ add_test(NAME setup.component_detection
 add_test(NAME setup.sound_scheme
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/sound-scheme-test.py
         --root ${REACTOS_HOST_SOURCE_ROOT})
+add_test(NAME setup.live_startup_sound
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/live-startup-sound-test.py
+        --root ${REACTOS_HOST_SOURCE_ROOT} --cc ${CMAKE_C_COMPILER})
