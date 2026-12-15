@@ -7,6 +7,8 @@ find_package(Python3 COMPONENTS Interpreter REQUIRED)
 set(driver ${REACTOS_HOST_SOURCE_ROOT}/drivers/filesystems/fastfat)
 set(geometry_sources ${driver}/fat.h ${driver}/allocsup.c ${driver}/read.c ${driver}/write.c)
 set(relocate_sources ${driver}/dirsup.c)
+add_test(NAME fastfat.vcbstate_race COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/vcbstate-race-test.py
+    --root ${REACTOS_HOST_SOURCE_ROOT} --cc ${CMAKE_C_COMPILER})
 
 foreach(suite IN ITEMS geometry relocate)
     set(include_dir ${CMAKE_CURRENT_BINARY_DIR}/${suite})
