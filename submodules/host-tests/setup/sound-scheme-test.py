@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # PROJECT:     LiberNT host-native tests
 # LICENSE:     GPL-3.0-or-later (https://spdx.org/licenses/GPL-3.0-or-later)
-# PURPOSE:     The startup and shutdown sounds name PCM wave files the build ships to Windows\media
+# PURPOSE:     Every sound the default hive and setup assign is a PCM wave file the build ships to Windows\media
 # COPYRIGHT:   Copyright 2026 LiberNT
 import argparse
 import pathlib
@@ -47,15 +47,21 @@ for event in ('SystemStart', 'SystemExit'):
     for value in ('.Current', '.Default'):
         match = re.search(r'^HKCU,"AppEvents\\Schemes\\Apps\\\.Default\\' + event + r'\\' + re.escape(value) +
                           r'","",0x00020000,"([^"]*)"', hive, re.M)
-        check(match is not None, f'the default user hive has {event}\\{value}')
-        if match:
-            path = match.group(1)
-            name = path[len('%SystemRoot%\\media\\'):] if path.lower().startswith('%systemroot%\\media\\') else ''
-            check_file(f'the default user hive {event}\\{value}', name)
-    match = re.search(r'\{ L"' + event + r'", L"%SystemRoot%\\\\Media\\\\([^"]+)" \}', wizard)
-    check(match is not None, f'setup sets {event}')
-    if match:
-        check_file(f'setup {event}', match.group(1))
+        check(match is not None and match.group(1) != '', f'the default user hive gives {event}\\{value} a sound')
+    match = re.search(r'\{ L"' + event + r'", L"([^"]*)" \}', wizard)
+    check(match is not None and match.group(1) != '', f'setup gives {event} a sound')
 
-print('startup shutdown sounds: ' + ('FAIL' if failures else 'PASS'))
+for app, event, value, path in re.findall(r'^HKCU,"AppEvents\\Schemes\\Apps\\([^\\]+)\\([^\\]+)\\(\.Current|\.Default)","",0x00020000,"([^"]*)"',
+                                          hive, re.M):
+    if path:
+        name = path[len('%SystemRoot%\\media\\'):] if path.lower().startswith('%systemroot%\\media\\') else ''
+        check_file(f'the default user hive {app}\\{event}\\{value}', name)
+for event, path in re.findall(r'\{ L"([^"]+)",\s*L"([^"]*)" \}', wizard):
+    if path:
+        path = path.replace('\\\\', '\\')
+        name = path[len('%SystemRoot%\\Media\\'):] if path.lower().startswith('%systemroot%\\media\\') else ''
+        check_file(f'setup {event}', name)
+check(not any(name.startswith('ReactOS_') for name in shipped), 'no ReactOS sound is shipped')
+
+print('sound scheme: ' + ('FAIL' if failures else 'PASS'))
 sys.exit(1 if failures else 0)
