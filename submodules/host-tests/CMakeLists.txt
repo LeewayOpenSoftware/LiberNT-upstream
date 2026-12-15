@@ -74,6 +74,7 @@ option(HOST_TEST_WINED3D "Build native Direct3D runtime tests" ON)
 option(HOST_TEST_D3D12 "Build native Direct3D 12 runtime tests" ON)
 option(HOST_TEST_BUILDSYS "Run build system helper tests" ON)
 option(HOST_TEST_PCI "Build native PCI bus driver tests" ON)
+option(HOST_TEST_RPCRT4 "Run native RPC runtime tests" ON)
 
 if(BUILD_TESTING AND HOST_TEST_DHCPCSVC)
     add_subdirectory(dhcpcsvc)
@@ -193,6 +194,10 @@ endif()
 
 if(BUILD_TESTING AND HOST_TEST_OOBEAPPS)
     add_subdirectory(oobeapps)
+endif()
+
+if(BUILD_TESTING AND HOST_TEST_RPCRT4)
+    add_subdirectory(rpcrt4)
 endif()
 
 if(BUILD_TESTING AND HOST_TEST_HALEXT)
