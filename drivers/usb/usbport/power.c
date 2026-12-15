@@ -149,7 +149,7 @@ USBPORT_SuspendController(IN PDEVICE_OBJECT FdoDevice)
     }
 
     KeAcquireSpinLock(&FdoExtension->FlushPendingTransferSpinLock, &OldIrql);
-    FdoExtension->Flags |= USBPORT_FLAG_HC_SUSPEND;
+    InterlockedOr((volatile LONG *)&FdoExtension->Flags, USBPORT_FLAG_HC_SUSPEND);
     FdoExtension->PendingTransfersStopped = FALSE;
     KeReleaseSpinLock(&FdoExtension->FlushPendingTransferSpinLock, OldIrql);
 }
@@ -183,7 +183,7 @@ USBPORT_ResumeController(IN PDEVICE_OBJECT FdoDevice)
 
     if (!(FdoExtension->MiniPortFlags & USBPORT_MPFLAG_SUSPENDED))
     {
-        FdoExtension->Flags &= ~USBPORT_FLAG_HC_SUSPEND;
+        InterlockedAnd((volatile LONG *)&FdoExtension->Flags, ~(LONG)(USBPORT_FLAG_HC_SUSPEND));
         return Status;
     }
 
@@ -193,7 +193,7 @@ USBPORT_ResumeController(IN PDEVICE_OBJECT FdoDevice)
     {
         Status = USBPORT_Wait(FdoDevice, 100);
 
-        FdoExtension->Flags &= ~USBPORT_FLAG_HC_SUSPEND;
+        InterlockedAnd((volatile LONG *)&FdoExtension->Flags, ~(LONG)(USBPORT_FLAG_HC_SUSPEND));
         return Status;
     }
 
@@ -237,7 +237,7 @@ USBPORT_ResumeController(IN PDEVICE_OBJECT FdoDevice)
 
     Status = USBPORT_Wait(FdoDevice, 100);
 
-    FdoExtension->Flags &= ~USBPORT_FLAG_HC_SUSPEND;
+    InterlockedAnd((volatile LONG *)&FdoExtension->Flags, ~(LONG)(USBPORT_FLAG_HC_SUSPEND));
 
     return Status;
 }
