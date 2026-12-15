@@ -12,6 +12,9 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME audio.render_engine_query
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/render-engine-query-test.py
         --root ${REACTOS_HOST_SOURCE_ROOT} --cc ${CMAKE_C_COMPILER})
+    add_test(NAME audio.wavert_cyclic_refill
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/wavert-cyclic-refill-test.py
+        --root ${REACTOS_HOST_SOURCE_ROOT} --cc ${CMAKE_C_COMPILER})
 endif()
 enable_language(CXX)
 add_executable(rpi_pwm_clock_test rpi-pwm-clock-test.cpp)
