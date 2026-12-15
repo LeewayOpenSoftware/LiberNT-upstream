@@ -12,3 +12,9 @@ target_link_options(winmm_devmap PRIVATE -fsanitize=address,undefined)
 
 add_test(NAME winmm.devmap COMMAND winmm_devmap)
 set_tests_properties(winmm.devmap PROPERTIES TIMEOUT 20)
+
+find_package(Python3 QUIET COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND)
+    add_test(NAME winmm.mmixer_source_lines COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/mmixer-source-lines-test.py
+        --root ${REACTOS_HOST_SOURCE_ROOT} --cc ${CMAKE_C_COMPILER})
+endif()
