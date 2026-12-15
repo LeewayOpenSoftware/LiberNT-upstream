@@ -198,6 +198,8 @@ static int Access(void) { Unlocked += !Held; return 0; }
 #define TimerFlags TimerFlagsStore[Access()]
 #define KeAcquireSpinLock(l, i) (Held += 1 + 0 * (*(l) + (*(i) = 0)))
 #define KeReleaseSpinLock(l, i) (Held -= 1 + 0 * (*(l) + (i)))
+#define InterlockedOr(p, v) (*(p) |= (v))
+#define InterlockedAnd(p, v) (*(p) &= (v))
 static void USBPORT_Wait(PDEVICE_OBJECT d, ULONG ms) { WaitedLocked += Held; }
 static void USBPORT_FlushController(PDEVICE_OBJECT d) { WaitedLocked += Held; }
 static int SuspendedRunning;
