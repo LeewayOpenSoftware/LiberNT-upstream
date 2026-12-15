@@ -106,6 +106,7 @@ static void Unlock(KSPIN_LOCK *l)
 static LONG InterlockedIncrement(volatile LONG *p) { return __sync_add_and_fetch(p, 1); }
 static LONG InterlockedDecrement(volatile LONG *p) { return __sync_sub_and_fetch(p, 1); }
 static LONG InterlockedCompareExchange(volatile LONG *p, LONG v, LONG c) { return __sync_val_compare_and_swap(p, c, v); }
+static LONG InterlockedAnd(volatile LONG *p, LONG v) { return __sync_fetch_and_and(p, v); }
 typedef void (*CANCEL)(PDEVICE_OBJECT, PIRP);
 static void USBPORT_CancelPendingTransferIrp(PDEVICE_OBJECT, PIRP);
 static void USBPORT_CancelActiveTransferIrp(PDEVICE_OBJECT d, PIRP i) { Fail("cancels an active request"); }
