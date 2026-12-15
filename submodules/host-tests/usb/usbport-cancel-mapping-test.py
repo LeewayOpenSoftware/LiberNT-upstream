@@ -237,6 +237,8 @@ static ULONG USBPORT_GetEndpointState(PUSBPORT_ENDPOINT e) { return e->StateLast
 #define USBPORT_MiniportInterrupts(d, e) ((void)0)
 #define USBPORT_StopIsrDpcRundown(f) ((void)0)
 #define USBPORT_StartIsrDpcRundown(f) ((void)0)
+#define USBPORT_DrainAsyncCallbacks(f) ((void)0)
+#define USBPORT_AllowAsyncCallbacks(f) ((void)0)
 #define USBPORT_NukeAllEndpoints(d) ((void)0)
 static BOOLEAN USBPORT_QueueDoneTransfer(PUSBPORT_TRANSFER, USBD_STATUS, BOOLEAN);
 static USBD_STATUS USBPORT_InitializeIsoTransfer(PDEVICE_OBJECT d, PVOID u, PUSBPORT_TRANSFER t) { return t->IsoBroken ? USBD_STATUS_REQUEST_FAILED : USBD_STATUS_SUCCESS; }
