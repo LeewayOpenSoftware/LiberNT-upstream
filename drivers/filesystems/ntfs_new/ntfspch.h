@@ -2,7 +2,9 @@
  * PROJECT:     LiberNT NTFS File System Driver
  * LICENSE:     MIT (https://spdx.org/licenses/MIT)
  * PURPOSE:     Common header of the NTFS driver
- * COPYRIGHT:   Copyright 2026 LiberNT
+ * COPYRIGHT:   Copyright 2024 Justin Miller <justin.miller@reactos.org>
+ *              Copyright 2024 Carl J. Bialorucki <carl.bialorucki@reactos.org>
+ *              Copyright 2026 LiberNT
  */
 
 #ifndef _NTFSPROCS_
