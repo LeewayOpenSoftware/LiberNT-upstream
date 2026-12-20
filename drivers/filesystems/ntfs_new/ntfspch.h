@@ -35,6 +35,7 @@
 extern PDEVICE_OBJECT NtfsDiskFileSystemDeviceObject;
 extern PDRIVER_OBJECT NtfsDriverObject;
 extern FAST_IO_DISPATCH FastIoDispatch;
+extern BOOLEAN gShowVersionInfo;
 
 FORCEINLINE
 PVOID

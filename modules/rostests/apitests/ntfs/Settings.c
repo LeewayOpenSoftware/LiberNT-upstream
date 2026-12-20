@@ -105,3 +105,52 @@ START_TEST(ShortNameCreation)
     ok(GetFileAttributesW(Path) == INVALID_FILE_ATTRIBUTES && GetLastError() == ERROR_FILE_NOT_FOUND,
        "Expected %ls to be removed on close, error %lu\n", Path, GetLastError());
 }
+
+START_TEST(VolumeDisplay)
+{
+    WCHAR FileSystem[MAX_PATH];
+    WCHAR Pattern[] = L"?:\\*";
+    WIN32_FIND_DATAW Data;
+    BOOL Mft = FALSE, LogFile = FALSE;
+    DWORD Version, Metadata, VersionType, MetadataType;
+    ULONG Major, Minor, ClientMajor, ClientMinor;
+    HANDLE Search;
+    DWORD Error;
+
+    Pattern[0] = FindSettingsVolume(FileSystem, ARRAYSIZE(FileSystem));
+    if (!Pattern[0])
+        return;
+    if (!QuerySetting(L"NtfsShowVersionInfo", &VersionType, &Version) ||
+        !QuerySetting(L"NtfsShowMetadataFiles", &MetadataType, &Metadata))
+        return;
+
+    if (MetadataType != REG_DWORD)
+        Metadata = 0;
+    if (VersionType == REG_DWORD && Version)
+    {
+        ok(swscanf(FileSystem, L"NTFS %lu.%lu, Client %lu.%lu", &Major, &Minor, &ClientMajor, &ClientMinor) == 4,
+           "Missing volume and log client versions in '%ls'\n", FileSystem);
+    }
+    else
+    {
+        ok(!wcscmp(FileSystem, L"NTFS"), "Unexpected file system name '%ls'\n", FileSystem);
+    }
+
+    Search = FindFirstFileW(Pattern, &Data);
+    ok(Search != INVALID_HANDLE_VALUE, "Enumerating %ls failed with %lu\n", Pattern, GetLastError());
+    if (Search == INVALID_HANDLE_VALUE)
+        return;
+
+    do
+    {
+        if (!wcscmp(Data.cFileName, L"$MFT"))
+            Mft = TRUE;
+        if (!wcscmp(Data.cFileName, L"$LogFile"))
+            LogFile = TRUE;
+    } while (FindNextFileW(Search, &Data));
+    Error = GetLastError();
+    FindClose(Search);
+    ok(Error == ERROR_NO_MORE_FILES, "Directory enumeration ended with %lu\n", Error);
+    ok(Mft == !!Metadata, "NtfsShowMetadataFiles %lu, $MFT visible %u\n", Metadata, Mft);
+    ok(LogFile == !!Metadata, "NtfsShowMetadataFiles %lu, $LogFile visible %u\n", Metadata, LogFile);
+}

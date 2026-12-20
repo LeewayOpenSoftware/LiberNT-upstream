@@ -2,7 +2,9 @@
  * PROJECT:     LiberNT NTFS File System Driver
  * LICENSE:     MIT (https://spdx.org/licenses/MIT)
  * PURPOSE:     Read the file system settings the driver honours
- * COPYRIGHT:   Copyright 2026 LiberNT
+ * COPYRIGHT:   Copyright 2024 Carl Bialorucki <carl.bialorucki@reactos.org>
+ *              Copyright 2024 Justin Miller <justin.miller@reactos.org>
+ *              Copyright 2026 LiberNT
  */
 
 #include "ntfspch.h"
@@ -11,9 +13,11 @@
 #pragma alloc_text(INIT, NtfsReadFileSystemSettings)
 #endif
 
+BOOLEAN gShowVersionInfo;
+
 static
 ULONG
-NtfsQueryDwordSetting(_In_ HANDLE Key, _In_ PCWSTR Name)
+NtfsQueryDwordSetting(_In_ HANDLE Key, _In_ PCWSTR Name, _In_ BOOLEAN AllowBinary)
 {
     ULONG Buffer[(FIELD_OFFSET(KEY_VALUE_PARTIAL_INFORMATION, Data) + 2 * sizeof(ULONG) - 1) / sizeof(ULONG)];
     PKEY_VALUE_PARTIAL_INFORMATION Info = (PKEY_VALUE_PARTIAL_INFORMATION)Buffer;
@@ -37,7 +41,7 @@ NtfsQueryDwordSetting(_In_ HANDLE Key, _In_ PCWSTR Name)
     }
 
     /* Windows 11 also honours a four-byte REG_BINARY short-name setting. */
-    if (Info->Type != REG_DWORD && Info->Type != REG_BINARY)
+    if (Info->Type != REG_DWORD && !(AllowBinary && Info->Type == REG_BINARY))
         return 0;
 
     return *(ULONG UNALIGNED *)Info->Data;
@@ -50,6 +54,7 @@ NtfsReadFileSystemSettings(VOID)
         RTL_CONSTANT_STRING(L"\\Registry\\Machine\\SYSTEM\\CurrentControlSet\\Control\\FileSystem");
     OBJECT_ATTRIBUTES Attributes;
     ULONG Disable8dot3NameCreation = 0;
+    ULONG ShowMetadataFiles = 0;
     HANDLE Key;
 
     PAGED_CODE();
@@ -58,10 +63,13 @@ NtfsReadFileSystemSettings(VOID)
     InitializeObjectAttributes(&Attributes, &KeyName, OBJ_CASE_INSENSITIVE | OBJ_KERNEL_HANDLE, NULL, NULL);
     if (NT_SUCCESS(ZwOpenKey(&Key, KEY_QUERY_VALUE, &Attributes)))
     {
-        Disable8dot3NameCreation = NtfsQueryDwordSetting(Key, L"NtfsDisable8dot3NameCreation");
+        Disable8dot3NameCreation = NtfsQueryDwordSetting(Key, L"NtfsDisable8dot3NameCreation", TRUE);
+        ShowMetadataFiles = NtfsQueryDwordSetting(Key, L"NtfsShowMetadataFiles", FALSE);
+        gShowVersionInfo = NtfsQueryDwordSetting(Key, L"NtfsShowVersionInfo", FALSE) != 0;
         ZwClose(Key);
     }
 
     /* FIXME: Values 2 (per volume) and 3 (all but the system volume) disable short names on every volume. */
     NtfsSetGenerate8dot3Names(Disable8dot3NameCreation == 0);
+    NtfsSetShowMetadataFiles(ShowMetadataFiles != 0);
 }
