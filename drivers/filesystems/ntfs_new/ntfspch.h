@@ -24,6 +24,7 @@
 #include <ntfs_km.h>
 #include "include/dispatch.h"
 #include "include/ctxblks.h"
+#include "include/dismount.h"
 
 #ifndef TAG_NTFS
 #define TAG_NTFS 'NTFS'
