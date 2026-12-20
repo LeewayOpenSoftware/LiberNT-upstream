@@ -137,7 +137,9 @@ START_TEST(VolumeDisplay)
     }
 
     Search = FindFirstFileW(Pattern, &Data);
-    ok(Search != INVALID_HANDLE_VALUE, "Enumerating %ls failed with %lu\n", Pattern, GetLastError());
+    Error = Search == INVALID_HANDLE_VALUE ? GetLastError() : ERROR_SUCCESS;
+    ok(Search != INVALID_HANDLE_VALUE || (!Metadata && Error == ERROR_FILE_NOT_FOUND),
+       "Enumerating %ls with NtfsShowMetadataFiles %lu failed with %lu\n", Pattern, Metadata, Error);
     if (Search == INVALID_HANDLE_VALUE)
         return;
 
