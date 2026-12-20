@@ -175,7 +175,7 @@ DriverEntry(_In_ PDRIVER_OBJECT DriverObject,
     }
 
     // Get global driver settings from registry
-    GetGlobalSettingsFromRegistry();
+    NtfsReadFileSystemSettings();
 
     // Register file system
     IoRegisterFileSystem(NtfsDiskFileSystemDeviceObject);

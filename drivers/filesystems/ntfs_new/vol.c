@@ -277,30 +277,12 @@ NtfsGetAttributeInfo(PNtfsVolume DiskVolume,
     NTSTATUS Status = STATUS_SUCCESS;
     ULONG NameOffset = FIELD_OFFSET(FILE_FS_ATTRIBUTE_INFORMATION, FileSystemName);
     ULONG BytesToCopy;
-    WCHAR NameBuffer[40];
     UNICODE_STRING Name;
-    PNtfsLogFileService LFS;
 
     if (*Length < NameOffset)
         return STATUS_INFO_LENGTH_MISMATCH;
 
-    RtlInitEmptyUnicodeString(&Name, NameBuffer, sizeof(NameBuffer));
-    if (gShowVersionInfo)
-    {
-        // Report "NTFS x.x, Client x.x"
-        LFS = NtfsVolumeGetLFS(DiskVolume);
-        Status = RtlUnicodeStringPrintf(&Name,
-                                        L"NTFS %1ld.%1ld, Client %1ld.%1ld",
-                                        NtfsVolumeGetMajorVersion(DiskVolume),
-                                        NtfsVolumeGetMinorVersion(DiskVolume),
-                                        NtfsLogFileServiceGetClientMajorVersion(LFS),
-                                        NtfsLogFileServiceGetClientMinorVersion(LFS));
-    }
-    if (!gShowVersionInfo || !NT_SUCCESS(Status))
-    {
-        // Report "NTFS"
-        RtlInitUnicodeString(&Name, L"NTFS");
-    }
+    RtlInitUnicodeString(&Name, L"NTFS");
 
     /* For more information on FileSystemAttributes:
      * https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-smb/3065351b-0b78-4976-9a5a-11657d8857c7
