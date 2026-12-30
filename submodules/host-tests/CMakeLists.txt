@@ -102,6 +102,7 @@ option(HOST_TEST_EXPLORER "Run native shell taskbar tests" ON)
 option(HOST_TEST_DISKMGMT "Build native Disk Management theme tests" ON)
 option(HOST_TEST_GDIPLUS "Build native GDI+ tests" ON)
 option(HOST_TEST_NCRYPT "Build native key storage library tests" ON)
+option(HOST_TEST_CRYPT32 "Build native certificate library tests" ON)
 option(HOST_TEST_CDD "Build native display driver tests" ON)
 option(HOST_TEST_NTFS "Run native NTFS metadata and paging tests" ON)
 option(HOST_TEST_EXT4 "Build native ext4 driver core tests" ON)
@@ -208,6 +209,10 @@ if(BUILD_TESTING AND HOST_TEST_NCRYPT)
     add_subdirectory(ncrypt)
 endif()
 
+
+if(BUILD_TESTING AND HOST_TEST_CRYPT32)
+    add_subdirectory(crypt32)
+endif()
 endif()
 
 if(BUILD_TESTING AND HOST_TEST_SHELL32)
