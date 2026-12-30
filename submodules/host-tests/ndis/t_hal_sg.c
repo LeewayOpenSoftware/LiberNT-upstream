@@ -67,6 +67,9 @@ typedef struct
 #define _In_
 #define _In_opt_
 #define _Inout_
+#define _Out_
+#define _Out_opt_
+#define _Out_writes_bytes_opt_(n)
 #define ASSERT assert
 #define TRUE 1
 #define FALSE 0
