@@ -5,16 +5,11 @@
  * COPYRIGHT:   Copyright 2026 LiberNT
  */
 
-#include "subsystems/linux/lxcore/lxcore.h"
-#ifndef MAXLONG64
-#define MAXLONG64 0x7FFFFFFFFFFFFFFFLL
-#endif
 #include "subsystems/linux/lxcore/keys.c"
+#include "subsystems/linux/lxcore/ns.c"
 #include <hostrt.h>
 
-static FAST_MUTEX LxNsLock;
-static LIST_ENTRY LxNsList;
-static LONG Blocks, KeyLockDepth, OwnedAgain;
+static LONG KeyLockDepth, OwnedAgain;
 
 VOID
 ExAcquireFastMutex(PFAST_MUTEX Mutex)
@@ -32,30 +27,6 @@ ExReleaseFastMutex(PFAST_MUTEX Mutex)
         KeyLockDepth--;
 }
 
-PVOID
-LxAlloc(SIZE_T Size)
-{
-    Blocks++;
-    return malloc(Size);
-}
-
-VOID
-LxFree(PVOID Buffer)
-{
-    if (Buffer != NULL)
-        Blocks--;
-    free(Buffer);
-}
-
-PSTR
-LxStrDup(PCSTR String)
-{
-    PSTR Copy = LxAlloc(strlen(String) + 1);
-
-    strcpy(Copy, String);
-    return Copy;
-}
-
 /* The keys are reached by pointer here, not by serial */
 VOID NTAPI
 RtlRbInsertNodeEx(PRTL_RB_TREE Tree, PRTL_BALANCED_NODE Parent, BOOLEAN Right, PRTL_BALANCED_NODE Node)
@@ -67,32 +38,18 @@ RtlRbRemoveNode(PRTL_RB_TREE Tree, PRTL_BALANCED_NODE Node)
 {
 }
 
-NTSTATUS
-LxFillRandom(PUCHAR Buffer, ULONG Length)
+NTSTATUS WINAPI
+BCryptGenRandom(BCRYPT_ALG_HANDLE Algorithm, PUCHAR Buffer, ULONG Length, ULONG Flags)
 {
     memset(Buffer, 0x5A, Length);
     return STATUS_SUCCESS;
 }
 
-PLX_NS
-LxCredUserNs(PLX_PROCESS Process)
+static LONG
+Blocks(void)
 {
-    return Process->Ns[LxNsUser];
+    return (LONG)(HostPoolAllocations - HostPoolFrees);
 }
-
-VOID
-LxNsReference(PLX_NS Ns)
-{
-    Ns->RefCount++;
-}
-
-static VOID
-LxUserNsUncharge(PLX_NS UserNs, ULONG Uid, PLX_NS Stop)
-{
-    HOST_CHECK_MSG(FALSE, "a namespace nobody charged is uncharged");
-}
-
-#include "key_namespace_ns.h"
 
 static LX_INSTANCE Instance;
 static LX_PROCESS Requester, Helper;
@@ -139,19 +96,14 @@ EndRequest(PLX_KEY Auth, BOOLEAN Revoke)
 static void
 TestLastReference(BOOLEAN Revoke)
 {
-    LONG Before = Blocks;
-    PLX_NS Root = LxAlloc(sizeof(*Root)), Inner = LxAlloc(sizeof(*Inner));
+    LONG Before = Blocks();
+    PLX_NS Root = LxNsCreate(&Instance, LxNsUser, NULL, NULL), Inner = LxNsCreate(&Instance, LxNsUser, Root, NULL);
+    LX_UCOUNT Charge = { .Ns = Root, .Count = 5 };
     PLX_KEY First, Second, Register;
     LX_KEY_CRED Cred;
 
-    memset(Root, 0, sizeof(*Root));
-    memset(Inner, 0, sizeof(*Inner));
-    InsertTailList(&LxNsList, &Root->Link);
-    InsertTailList(&LxNsList, &Inner->Link);
-    Root->Kind = Inner->Kind = LxNsUser;
-    Root->RefCount = 2;
-    Inner->RefCount = 1;
-    Inner->Parent = Root;
+    InsertTailList(&LxUcountList, &Charge.Link);
+    HOST_CHECK(Root->RefCount == 2 && Inner->RefCount == 1 && Inner->Parent == Root);
     SetThread(&RequesterThread, &Requester, Inner);
     SetThread(&HelperThread, &Helper, Root);
 
@@ -177,15 +129,18 @@ TestLastReference(BOOLEAN Revoke)
     HOST_CHECK_MSG(OwnedAgain == 0, "%s: the owned key lock was taken again", Revoke ? "revoked" : "dropped");
     HOST_CHECK(KeyLockDepth == 0);
     HOST_CHECK(Root->RefCount == 1 && LxNsList.Flink == &Root->Link && LxNsList.Blink == &Root->Link);
+    HOST_CHECK_MSG(Charge.Count == 5, "a namespace nobody charged is uncharged");
     LxNsDereference(Root);
-    HOST_CHECK_MSG(Blocks == Before, "%s: %d blocks left", Revoke ? "revoked" : "dropped", (int)(Blocks - Before));
+    HOST_CHECK(IsListEmpty(&LxNsList));
+    HOST_CHECK_MSG(Blocks() == Before, "%s: %d blocks left", Revoke ? "revoked" : "dropped", (int)(Blocks() - Before));
+    RemoveEntryList(&Charge.Link);
     OwnedAgain = 0;
 }
 
 int
 main(void)
 {
-    InitializeListHead(&LxNsList);
+    LxNsInitialize();
     LxKeyInitialize();
     TestLastReference(TRUE);
     TestLastReference(FALSE);

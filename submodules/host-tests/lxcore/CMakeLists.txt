@@ -32,46 +32,13 @@ host_c_test(NAME lxcore.interop SOURCE t_interop.c INCLUDES "${CMAKE_CURRENT_BIN
     SOURCES "${CMAKE_CURRENT_BINARY_DIR}/interop_owner.h" "${CMAKE_CURRENT_BINARY_DIR}/interop_mount.h"
             "${CMAKE_CURRENT_BINARY_DIR}/interop_env.h")
 
-host_extract("${CMAKE_CURRENT_BINARY_DIR}/lock_order_ns.h" SOURCE "${lxcore_dir}/ns.c"
-    FUNCTIONS LxPidNsAt LxPidNsContains LxPidNrIn LxPidNsMatch LxGlobalToNrIn LxGlobalToNr)
-host_extract("${CMAKE_CURRENT_BINARY_DIR}/lock_order_process.h" SOURCE "${lxcore_dir}/process.c" FUNCTIONS LxProcessLookup)
-host_extract("${CMAKE_CURRENT_BINARY_DIR}/lock_order_procfs.h" SOURCE "${lxcore_dir}/procfs.c"
-    BLOCKS "typedef struct _LX_TEXT" "} LX_TEXT" "typedef enum _LX_SYNTH_ID" "} LX_SYNTH_ID" "typedef struct _LX_SYNTH" "} LX_SYNTH"
-    FUNCTIONS LxProcPidNs LxTextAppend LxTextPrintf LxGenTaskChildren)
-host_extract("${CMAKE_CURRENT_BINARY_DIR}/lock_order_ptrace.h" SOURCE "${lxcore_dir}/ptrace.c"
-    BLOCKS "#define LX_PTW_DEAD" "#define LX_PTW_DEAD"
-    FUNCTIONS LxPtraceReference LxPtraceDereference LxPtraceLinkLocked LxPtraceThreadListed LxPtraceAttach LxPtraceSetMessage
-              LxPtraceWaitFind)
-host_c_test(NAME lxcore.lock_order SOURCE t_lock_order.c INCLUDES "${CMAKE_CURRENT_BINARY_DIR}" "${lxcore_dir}/amd64"
-    SOURCES "${CMAKE_CURRENT_BINARY_DIR}/lock_order_ns.h" "${CMAKE_CURRENT_BINARY_DIR}/lock_order_process.h"
-            "${CMAKE_CURRENT_BINARY_DIR}/lock_order_procfs.h" "${CMAKE_CURRENT_BINARY_DIR}/lock_order_ptrace.h")
-
-host_extract("${CMAKE_CURRENT_BINARY_DIR}/lookup_walk.h" SOURCE "${lxcore_dir}/vfs.c"
-    BLOCKS "#define LX_MAGIC_BPF" "#define LX_MAGIC_BPF"
-    FUNCTIONS LxPathNormalize LxPathJoin LxLookupWalk)
-host_c_test(NAME lxcore.lookup SOURCE t_lookup.c INCLUDES "${CMAKE_CURRENT_BINARY_DIR}" "${lxcore_dir}/amd64"
-    SOURCES "${CMAKE_CURRENT_BINARY_DIR}/lookup_walk.h")
-
-host_extract("${CMAKE_CURRENT_BINARY_DIR}/search_walk.h" SOURCE "${lxcore_dir}/vfs.c"
-    BLOCKS "#define LX_VCACHE_BUCKETS" "static volatile LONG64 LxVcacheStatGeneration = 1"
-    FUNCTIONS LxVcacheInitialize LxVcacheInvalidate LxVcacheHash LxVcacheFreeEntry LxVcacheFind LxVcachePut LxPathJoin
-              LxLookupSearchJoin? LxLookupSearchKey LxLookupSearchNode LxLookupMaySearch)
-host_c_test(NAME lxcore.search SOURCE t_search.c INCLUDES "${CMAKE_CURRENT_BINARY_DIR}" "${lxcore_dir}/amd64"
-    SOURCES "${CMAKE_CURRENT_BINARY_DIR}/search_walk.h")
-
-host_extract("${CMAKE_CURRENT_BINARY_DIR}/key_namespace_ns.h" SOURCE "${lxcore_dir}/ns.c" FUNCTIONS LxNsDereference)
-host_c_test(NAME lxcore.key_namespace SOURCE t_key_namespace.c INCLUDES "${CMAKE_CURRENT_BINARY_DIR}" "${lxcore_dir}/amd64"
-    SOURCES "${CMAKE_CURRENT_BINARY_DIR}/key_namespace_ns.h")
-
-host_extract("${CMAKE_CURRENT_BINARY_DIR}/unix_bind_types.h" SOURCE "${lxcore_dir}/socket.c"
-    BLOCKS "#define LX_UNIX_DEFAULT_BUFFER" "#define LX_UNIX_DEFAULT_BUFFER"
-           "typedef struct _LX_UNIX_MSG" "} LX_UNIX_MSG" "typedef struct _LX_UNIX_SOCKET LX_UNIX_SOCKET" "typedef struct _LX_UNIX_SOCKET LX_UNIX_SOCKET"
-           "struct _LX_UNIX_SOCKET" "}" "static LIST_ENTRY LxUnixBound" "static volatile LONG64 LxSocketInode"
-           "typedef struct _LX_UNIX_ADDRESS" "} LX_UNIX_ADDRESS")
-host_extract("${CMAKE_CURRENT_BINARY_DIR}/unix_bind.h" SOURCE "${lxcore_dir}/socket.c"
-    FUNCTIONS LxUnixLock LxUnixUnlock LxUnixFreeMessage LxUnixReference LxUnixUnlist LxUnixDereference LxUnixCreate
-              LxUnixParseAddress LxUnixBindAddress)
-host_extract("${CMAKE_CURRENT_BINARY_DIR}/unix_bind_call.h" SOURCE "${lxcore_dir}/socket.c" BLOCKS "LX_SYSCALL(LxSysBind)" "}")
-host_c_test(NAME lxcore.unix_bind SOURCE t_unix_bind.c INCLUDES "${CMAKE_CURRENT_BINARY_DIR}" "${lxcore_dir}/amd64"
-    SOURCES "${CMAKE_CURRENT_BINARY_DIR}/unix_bind_types.h" "${CMAKE_CURRENT_BINARY_DIR}/unix_bind.h"
-            "${CMAKE_CURRENT_BINARY_DIR}/unix_bind_call.h" LIBS pthread)
+set(lxcore_defines _WIN32_WINNT=0xA00 WINVER=0xA00)
+set(lxcore_files_sources ${lxcore_dir}/process.c ${lxcore_dir}/cred.c ${lxcore_dir}/ns.c ${lxcore_dir}/drvfs.c ${lxcore_dir}/file.c ${lxcore_dir}/fs.c)
+host_c_test(NAME lxcore.lock_order SOURCE t_lock_order.c INCLUDES "${lxcore_dir}/amd64" DEFINES ${lxcore_defines}
+    SOURCES ${lxcore_dir}/process.c ${lxcore_dir}/cred.c ${lxcore_dir}/ns.c ${lxcore_dir}/file.c ${lxcore_dir}/sys.c)
+host_c_test(NAME lxcore.lookup SOURCE t_lookup.c INCLUDES "${lxcore_dir}/amd64" DEFINES ${lxcore_defines} SOURCES ${lxcore_files_sources})
+host_c_test(NAME lxcore.search SOURCE t_search.c INCLUDES "${lxcore_dir}/amd64" DEFINES ${lxcore_defines} SOURCES ${lxcore_files_sources})
+host_c_test(NAME lxcore.key_namespace SOURCE t_key_namespace.c INCLUDES "${lxcore_dir}/amd64" DEFINES ${lxcore_defines}
+    SOURCES ${lxcore_dir}/process.c ${lxcore_dir}/cred.c ${lxcore_dir}/file.c)
+host_c_test(NAME lxcore.unix_bind SOURCE t_unix_bind.c INCLUDES "${lxcore_dir}/amd64" DEFINES ${lxcore_defines}
+    SOURCES ${lxcore_dir}/process.c ${lxcore_dir}/cred.c ${lxcore_dir}/ns.c ${lxcore_dir}/file.c ${lxcore_dir}/poll.c LIBS pthread)

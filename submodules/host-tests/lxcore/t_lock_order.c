@@ -5,14 +5,18 @@
  * COPYRIGHT:   Copyright 2026 LiberNT
  */
 
-#include "subsystems/linux/lxcore/lxcore.h"
+#include "subsystems/linux/lxcore/procfs.c"
+#include "subsystems/linux/lxcore/ptrace.c"
 #include <hostrt.h>
 
-enum { ListClass, ProcessClass, TraceClass, ClassCount };
+enum { ListClass, ProcessClass, TraceClass, OtherClass, ClassCount };
 
-static FAST_MUTEX LxPtraceLock;
-FAST_MUTEX LxProcessListLock;
-LIST_ENTRY LxProcessList;
+static LX_INSTANCE Instance;
+static LX_NS RootNs, InnerNs, OtherNs, UserNs;
+static LX_PROCESS Tracer, Tracee;
+static LX_THREAD Thread;
+static LX_CHILD Child;
+static LX_MOUNT Mount;
 
 static PFAST_MUTEX Held[8];
 static ULONG HeldCount, OwnedAgain;
@@ -24,7 +28,9 @@ LockClass(PFAST_MUTEX Mutex)
 {
     if (Mutex == &LxProcessListLock)
         return ListClass;
-    return (Mutex == &LxPtraceLock) ? TraceClass : ProcessClass;
+    if (Mutex == &Tracer.Lock || Mutex == &Tracee.Lock)
+        return ProcessClass;
+    return (Mutex == &LxPtraceLock) ? TraceClass : OtherClass;
 }
 
 VOID
@@ -51,60 +57,12 @@ ExReleaseFastMutex(PFAST_MUTEX Mutex)
         Released(Mutex);
 }
 
-PVOID
-LxAlloc(SIZE_T Size)
-{
-    return calloc(1, Size);
-}
-
-VOID
-LxFree(PVOID Buffer)
-{
-    free(Buffer);
-}
-
-VOID
-LxProcessReference(PLX_PROCESS Process)
-{
-    Process->RefCount++;
-}
-
-VOID
-LxProcessDereference(PLX_PROCESS Process)
-{
-    Process->RefCount--;
-}
-
-PLX_CRED
-LxProcessCred(PLX_PROCESS Process)
-{
-    return &Process->Cred;
-}
-
 LONG
-LxSignalSend(PLX_PROCESS Target, PLX_THREAD Thread, LONG Signal, PLX_SIGINFO Info)
+LxSignalSend(PLX_PROCESS Target, PLX_THREAD To, LONG Signal, PLX_SIGINFO Info)
 {
     HOST_CHECK(HeldCount == 0);
     return 0;
 }
-
-static LONG
-LxPtraceMayAttach(PLX_PROCESS Tracer, PLX_PROCESS Target)
-{
-    return 0;
-}
-
-#include "lock_order_ns.h"
-#include "lock_order_process.h"
-#include "lock_order_procfs.h"
-#include "lock_order_ptrace.h"
-
-static LX_INSTANCE Instance;
-static LX_NS RootNs, InnerNs, OtherNs;
-static LX_PROCESS Tracer, Tracee;
-static LX_THREAD Thread;
-static LX_CHILD Child;
-static LX_MOUNT Mount;
 
 static void
 AddProcess(PLX_PROCESS Process, ULONG Pid, ULONG NsPid)
@@ -114,6 +72,7 @@ AddProcess(PLX_PROCESS Process, ULONG Pid, ULONG NsPid)
     Process->Pid = Process->NsPid[0] = Pid;
     Process->NsPid[1] = NsPid;
     Process->PidNs = &InnerNs;
+    Process->Ns[LxNsUser] = &UserNs;
     InitializeListHead(&Process->Children);
     InitializeListHead(&Process->Threads);
     InitializeListHead(&Process->Tracees);
@@ -168,7 +127,7 @@ Trace(void)
     Call.Process = &Tracer;
     HOST_CHECK(LxPtraceAttach(&Call, &Thread, &Tracee, TRUE, 0, 0) == 0);
     Ptrace = Thread.Ptrace;
-    HOST_CHECK(Ptrace != NULL && Ptrace->RefCount == 2);
+    HOST_CHECK(Ptrace != NULL && Ptrace->RefCount == 2 && UserNs.RefCount == 1);
 
     LxPtraceSetMessage(&Thread, 0x12345678ABCDULL, FALSE);
     HOST_CHECK(Ptrace->Message == 0x12345678ABCDULL);
@@ -207,11 +166,17 @@ main(void)
     static const char *const Names[] = { "process list", "process", "trace" };
 
     InitializeListHead(&LxProcessList);
+    LxNsInitialize();
+    LxPtraceInitialize();
     Instance.RootNs[LxNsPid] = &RootNs;
     RootNs.Instance = InnerNs.Instance = OtherNs.Instance = &Instance;
     RootNs.Kind = InnerNs.Kind = OtherNs.Kind = LxNsPid;
     InnerNs.Parent = OtherNs.Parent = &RootNs;
     InnerNs.Level = OtherNs.Level = 1;
+    UserNs.Instance = &Instance;
+    UserNs.Kind = LxNsUser;
+    UserNs.RefCount = 1;
+    Tracer.Cred.CapEffective = 1ULL << LX_CAP_SYS_PTRACE;
     AddProcess(&Tracer, 10, 1);
     AddProcess(&Tracee, 11, 2);
     Tracee.Cred.Uid[0] = 1000;
@@ -231,7 +196,7 @@ main(void)
     HOST_CHECK(LxGlobalToNrIn(&InnerNs, 11) == 2);
 
     HOST_CHECK(Nested[ListClass][ProcessClass] && Nested[ProcessClass][TraceClass]);
-    for (Outer = 0; Outer < ClassCount; Outer++)
+    for (Outer = 0; Outer < OtherClass; Outer++)
     {
         for (Inner = 0; Inner < Outer; Inner++)
             HOST_CHECK_MSG(!Nested[Outer][Inner], "the %s lock is taken inside the %s lock", Names[Inner], Names[Outer]);

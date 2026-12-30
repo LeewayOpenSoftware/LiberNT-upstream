@@ -5,7 +5,7 @@
  * COPYRIGHT:   Copyright 2026 LiberNT
  */
 
-#include "subsystems/linux/lxcore/lxcore.h"
+#include "subsystems/linux/lxcore/socket.c"
 #include <hostrt.h>
 #include <pthread.h>
 
@@ -27,6 +27,7 @@ static LX_INSTANCE Instance;
 static LX_NS NetNs;
 static LX_MOUNT Mount;
 static LX_PROCESS Process;
+static PLX_UNIX_SOCKET Sockets[2];
 
 VOID
 KeInitializeEvent(PRKEVENT Event, EVENT_TYPE Type, BOOLEAN Signaled)
@@ -73,40 +74,23 @@ ExReleaseFastMutex(PFAST_MUTEX Mutex)
     pthread_mutex_unlock(&Mutexes);
 }
 
-PVOID
-LxAlloc(SIZE_T Size)
+NTSTATUS WINAPI
+BCryptGenRandom(BCRYPT_ALG_HANDLE Algorithm, PUCHAR Buffer, ULONG Length, ULONG Flags)
 {
-    return calloc(1, Size);
+    memset(Buffer, 0x5A, Length);
+    return STATUS_SUCCESS;
 }
 
-VOID
-LxFree(PVOID Buffer)
+BOOLEAN
+LxInetIsFile(PLX_FILE File)
 {
-    free(Buffer);
+    return FALSE;
 }
 
-PLX_CRED
-LxProcessCred(PLX_PROCESS Target)
+BOOLEAN
+LxNetlinkIsFile(PLX_FILE File)
 {
-    return &Target->Cred;
-}
-
-PLX_NS
-LxProcessNs(PLX_PROCESS Target, LX_NS_KIND Kind)
-{
-    return &NetNs;
-}
-
-VOID
-LxNsReference(PLX_NS Ns)
-{
-    InterlockedIncrement(&Ns->RefCount);
-}
-
-VOID
-LxNsDereference(PLX_NS Ns)
-{
-    InterlockedDecrement(&Ns->RefCount);
+    return FALSE;
 }
 
 VOID
@@ -121,21 +105,10 @@ LxInstanceDereference(PLX_INSTANCE Target)
     InterlockedDecrement(&Target->RefCount);
 }
 
-VOID
-LxPollHeadInit(PLX_POLL_HEAD Head)
+PSTR
+LxStrPrintf(PCSTR Format, ...)
 {
-}
-
-VOID
-LxFileDereference(PLX_FILE File)
-{
-}
-
-NTSTATUS
-LxFillRandom(PUCHAR Buffer, ULONG Length)
-{
-    memset(Buffer, 0x5A, Length);
-    return STATUS_SUCCESS;
+    return LxStrDup("socket");
 }
 
 LONG
@@ -158,11 +131,35 @@ LxMountIsSynthetic(PLX_MOUNT Target)
     return FALSE;
 }
 
-LONG64
-LxCopyFromUser(PVOID Buffer, ULONG64 Address, SIZE_T Length)
+PLX_CLIENT
+LxCurrentClient(VOID)
 {
-    memcpy(Buffer, (PVOID)(ULONG_PTR)Address, Length);
-    return 0;
+    return NULL;
+}
+
+/* The file of the last node made is asked for by its number */
+NTSTATUS
+LxNtCreate(PLX_CLIENT Client, HANDLE Root, PCUNICODE_STRING Name, ACCESS_MASK Access, ULONG Disposition, ULONG Options,
+           ULONG Attributes, ULONG Share, PHANDLE Handle)
+{
+    HOST_CHECK(Disposition == FILE_OPEN);
+    *Handle = ULongToHandle(NodesCreated * 4);
+    return STATUS_SUCCESS;
+}
+
+NTSTATUS NTAPI
+ZwQueryInformationFile(HANDLE Handle, PIO_STATUS_BLOCK Iosb, PVOID Buffer, ULONG Length, FILE_INFORMATION_CLASS Class)
+{
+    HOST_CHECK(Class == FileInternalInformation && Length == sizeof(FILE_INTERNAL_INFORMATION));
+    ((PFILE_INTERNAL_INFORMATION)Buffer)->IndexNumber.QuadPart = HandleToUlong(Handle) / 4;
+    return STATUS_SUCCESS;
+}
+
+NTSTATUS NTAPI
+ZwClose(HANDLE Handle)
+{
+    HOST_CHECK(Handle != NULL);
+    return STATUS_SUCCESS;
 }
 
 static void *BindThread(void *Context);
@@ -187,35 +184,6 @@ LxVfsMknod(PLX_PROCESS Target, PLX_NODE Node, ULONG Mode, ULONG64 Device)
         NodesCreated++;
     return Result;
 }
-
-#include "unix_bind_types.h"
-
-static LONG
-LxUnixNodeId(PLX_NODE Node, PLONG64 Id)
-{
-    *Id = NodesCreated;
-    return 0;
-}
-
-static const LX_SOCKET_OPS *
-LxSocketFamilyFromFd(PLX_PROCESS Target, LONG Fd, PLX_FILE *File)
-{
-    *File = NULL;
-    return NULL;
-}
-
-static PLX_UNIX_SOCKET Sockets[2];
-
-static PLX_UNIX_SOCKET
-LxUnixFromFd(PLX_PROCESS Target, LONG Fd, PLX_FILE *File, PLONG64 Error)
-{
-    *File = NULL;
-    *Error = 0;
-    return Sockets[Fd];
-}
-
-#include "unix_bind.h"
-#include "unix_bind_call.h"
 
 static void
 Prepare(BIND *Bind, ULONG Fd, PCSTR Name, ULONG NameLength)
@@ -266,13 +234,19 @@ TimesListed(PLX_UNIX_SOCKET Socket)
 static void
 Reset(void)
 {
+    LX_CALL Call = { .Process = &Process, .Args = { LX_AF_UNIX, LX_SOCK_STREAM } };
     ULONG Index;
 
     InitializeListHead(&LxUnixBound);
     InitializeListHead(&LxUnixAll);
+    memset(Process.Fds, 0, sizeof(Process.Fds));
     NodesCreated = 0;
     for (Index = 0; Index < RTL_NUMBER_OF(Sockets); Index++)
-        Sockets[Index] = LxUnixCreate(&Process, LX_SOCK_STREAM);
+    {
+        HOST_CHECK(LxSysSocket(&Call) == Index);
+        Sockets[Index] = Process.Fds[Index]->Object;
+        HOST_CHECK(Process.Fds[Index]->RefCount == 1 && Sockets[Index]->RefCount == 1 && !Sockets[Index]->Bound);
+    }
 }
 
 static void
@@ -294,7 +268,7 @@ BothAtOnce(LONG FirstResult, LONG64 ExpectedFirst, LONG64 ExpectedSecond, PCSTR 
     HOST_CHECK_MSG(NodesCreated == 1, "%u files made for one socket", (unsigned)NodesCreated);
     HOST_CHECK_MSG(TimesListed(Sockets[0]) == 1, "the socket is listed %u times", (unsigned)TimesListed(Sockets[0]));
     HOST_CHECK_MSG(Sockets[0]->RefCount == 2, "%d references", (int)Sockets[0]->RefCount);
-    HOST_CHECK(Sockets[0]->Bound);
+    HOST_CHECK(Sockets[0]->Bound && Process.Fds[0]->RefCount == 1);
     HOST_CHECK_MSG(!memcmp(Sockets[0]->Address + sizeof(USHORT), ExpectedName, 7), "bound to '%.10s'",
                    (char *)Sockets[0]->Address + sizeof(USHORT));
 }
@@ -318,6 +292,9 @@ main(void)
     pthread_mutexattr_settype(&Recursive, PTHREAD_MUTEX_RECURSIVE);
     pthread_mutex_init(&Mutexes, &Recursive);
     Process.Instance = &Instance;
+    Process.Ns[LxNsNet] = &NetNs;
+    Process.Limits[LX_RLIMIT_NOFILE].Cur = 16;
+    Mount.Kind = LxFsNt;
 
     BothAtOnce(0, 0, -LX_EINVAL, "/run/a");
     BothAtOnce(-LX_EACCES, -LX_EACCES, 0, "/run/b");
