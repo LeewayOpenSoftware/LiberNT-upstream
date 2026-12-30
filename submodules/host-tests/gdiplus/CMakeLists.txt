@@ -8,3 +8,7 @@ host_extract(${CMAKE_CURRENT_BINARY_DIR}/bitmap_read.h
 add_executable(gdiplus_bitmap_read t_bitmap_read.c ${CMAKE_CURRENT_BINARY_DIR}/bitmap_read.h)
 target_include_directories(gdiplus_bitmap_read PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 add_test(NAME gdiplus.bitmap_read COMMAND gdiplus_bitmap_read)
+
+host_c_test(NAME gdiplus.metafile_counts SOURCE t_metafile_counts.c
+    INCLUDES ${LIBERNT_HOST_SOURCE_ROOT}/dll/win32/gdiplus ${LIBERNT_HOST_SOURCE_ROOT}/sdk/include/wine
+    DEFINES __WINESRC__ _USE_MATH_DEFINES _WINSOCK2API_ _WINSOCKAPI_)
