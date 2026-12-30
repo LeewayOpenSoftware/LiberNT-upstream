@@ -52,6 +52,13 @@ host_extract("${CMAKE_CURRENT_BINARY_DIR}/lookup_walk.h" SOURCE "${lxcore_dir}/v
 host_c_test(NAME lxcore.lookup SOURCE t_lookup.c INCLUDES "${CMAKE_CURRENT_BINARY_DIR}" "${lxcore_dir}/amd64"
     SOURCES "${CMAKE_CURRENT_BINARY_DIR}/lookup_walk.h")
 
+host_extract("${CMAKE_CURRENT_BINARY_DIR}/search_walk.h" SOURCE "${lxcore_dir}/vfs.c"
+    BLOCKS "#define LX_VCACHE_BUCKETS" "static volatile LONG64 LxVcacheStatGeneration = 1"
+    FUNCTIONS LxVcacheInitialize LxVcacheInvalidate LxVcacheHash LxVcacheFreeEntry LxVcacheFind LxVcachePut LxPathJoin
+              LxLookupSearchJoin? LxLookupSearchKey LxLookupSearchNode LxLookupMaySearch)
+host_c_test(NAME lxcore.search SOURCE t_search.c INCLUDES "${CMAKE_CURRENT_BINARY_DIR}" "${lxcore_dir}/amd64"
+    SOURCES "${CMAKE_CURRENT_BINARY_DIR}/search_walk.h")
+
 host_extract("${CMAKE_CURRENT_BINARY_DIR}/key_namespace_ns.h" SOURCE "${lxcore_dir}/ns.c" FUNCTIONS LxNsDereference)
 host_c_test(NAME lxcore.key_namespace SOURCE t_key_namespace.c INCLUDES "${CMAKE_CURRENT_BINARY_DIR}" "${lxcore_dir}/amd64"
     SOURCES "${CMAKE_CURRENT_BINARY_DIR}/key_namespace_ns.h")
