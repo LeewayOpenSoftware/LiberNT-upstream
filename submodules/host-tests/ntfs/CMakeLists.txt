@@ -37,6 +37,9 @@ set(journal "${LIBERNT_HOST_SOURCE_ROOT}/drivers/filesystems/ntfs_new/usn.c")
 host_c_test(NAME ntfs.write_stamp SOURCE t_write_stamp.c COMPONENT ntfs SOURCES "${journal}")
 host_c_test(NAME ntfs.transfer SOURCE t_transfer.c COMPONENT ntfs SOURCES "${journal}")
 host_c_test(NAME ntfs.txf_transfer SOURCE t_txf_transfer.c COMPONENT ntfs)
+host_c_test(NAME ntfs.txf_owner SOURCE t_txf_owner.c COMPONENT ntfs LIBS $<TARGET_OBJECTS:ke_rtl_tables>
+    SOURCES ${LIBERNT_HOST_SOURCE_ROOT}/sdk/lib/rtl/sd.c ${LIBERNT_HOST_SOURCE_ROOT}/sdk/lib/rtl/acl.c
+    INCLUDES ${LIBERNT_HOST_SOURCE_ROOT}/sdk/lib/rtl)
 set(txf_source "${LIBERNT_HOST_SOURCE_ROOT}/drivers/filesystems/ntfs_new/txf.c")
 set(txf_types "${CMAKE_CURRENT_BINARY_DIR}/txf_types.h")
 set(txf_recovery "${CMAKE_CURRENT_BINARY_DIR}/txf_recovery.h")
