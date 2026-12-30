@@ -272,7 +272,8 @@ PspCreateThread(
     PVOID KernelStack = NULL;
     PTEB Teb = NULL;
     GROUP_AFFINITY Affinity;
-    HANDLE Handle;
+    PSP_CREATOR_ACCESS Access;
+    HANDLE Handle = NULL;
     NTSTATUS Status;
 
     PAGED_CODE();
@@ -464,12 +465,7 @@ PspCreateThread(
      */
     ObReferenceObject(Thread);
 
-    Status = ObInsertObject(Thread,
-                            NULL,
-                            DesiredAccess,
-                            0,
-                            NULL,
-                            &Handle);
+    Status = PspInsertNewObject(Thread, PsThreadType, DesiredAccess, PreviousMode, &Access);
     if (!NT_SUCCESS(Status))
     {
         /*
@@ -482,13 +478,14 @@ PspCreateThread(
         return Status;
     }
 
+    ObDereferenceObject(Thread);
     PspLabelWithPrimaryToken(Thread, Process);
 
     Status = PspReportThreadCreation(Process, Thread, ProcessSource);
     if (!NT_SUCCESS(Status))
     {
         /* The process is told to end before its thread starts, so the thread runs only its own termination */
-        ObCloseHandle(Handle, KernelMode);
+        SeDeleteAccessState(&Access.State);
         PspTerminateProcess(Process, Status);
         KeReadyThread(&Thread->Tcb);
         ObDereferenceObject(Process);
@@ -535,6 +532,11 @@ PspCreateThread(
         }
     }
 
+    if (NT_SUCCESS(Status))
+        Status = PspOpenNewObject(Thread, PsThreadType, &Access, &Handle);
+    else
+        SeDeleteAccessState(&Access.State);
+
     if (NT_SUCCESS(Status) && ThreadHandle != NULL)
     {
         if (PreviousMode != KernelMode)
@@ -557,7 +559,7 @@ PspCreateThread(
 
     if (!NT_SUCCESS(Status))
     {
-        ObCloseHandle(Handle, KernelMode);
+        if (Handle != NULL) ObCloseHandle(Handle, KernelMode);
         PspStartTerminatedThread(Thread);
         ObDereferenceObject(Process);
         return Status;

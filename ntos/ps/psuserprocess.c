@@ -1708,6 +1708,8 @@ NtCreateUserProcess(
     INITIAL_TEB Wow64InitialTeb;
     PINITIAL_TEB Wow64Teb = NULL;
     CONTEXT Context;
+    PSP_CREATOR_ACCESS Access;
+    HANDLE TargetHandle = NULL;
     HANDLE NewProcess = NULL;
     HANDLE NewThread = NULL;
     HANDLE FileHandle = NULL;
@@ -1872,7 +1874,8 @@ NtCreateUserProcess(
         return Status;
     }
 
-    Status = PspCreateImageProcess(&NewProcess,
+    Status = PspCreateImageProcess(&Process,
+                                   &Access,
                                    ProcessDesiredAccess,
                                    ProcessObjectAttributes,
                                    (Attributes.ParentProcess != NULL)
@@ -1894,12 +1897,13 @@ NtCreateUserProcess(
         return Status;
     }
 
-    Status = ObReferenceObjectByHandle(NewProcess,
-                                       PROCESS_ALL_ACCESS,
-                                       PsProcessType,
-                                       PreviousMode,
-                                       (PVOID*)&Process,
-                                       NULL);
+    Status = ObOpenObjectByPointer(Process,
+                                   OBJ_KERNEL_HANDLE,
+                                   NULL,
+                                   PROCESS_VM_OPERATION | PROCESS_VM_WRITE,
+                                   PsProcessType,
+                                   KernelMode,
+                                   &TargetHandle);
     if (NT_SUCCESS(Status))
     {
         if (Attributes.Token != NULL)
@@ -1949,7 +1953,7 @@ NtCreateUserProcess(
     if (NT_SUCCESS(Status))
     {
         Status = PspAllocateUserStack(
-                     NewProcess,
+                     TargetHandle,
                      0,
                      max(ImageInformation.MaximumStackSize, PSP_MINIMUM_INITIAL_STACK_RESERVE),
                      ImageInformation.CommittedStackSize,
@@ -1965,7 +1969,7 @@ NtCreateUserProcess(
         Status = PspMapWow64SystemDll(Process, &ThreadStart);
         if (NT_SUCCESS(Status))
         {
-            Status = PspAllocateUserStack(NewProcess,
+            Status = PspAllocateUserStack(TargetHandle,
                                           MAXLONG,
                                           max(ImageInformation.MaximumStackSize, PSP_MINIMUM_INITIAL_STACK_RESERVE),
                                           ImageInformation.CommittedStackSize,
@@ -1974,7 +1978,7 @@ NtCreateUserProcess(
         }
         if (NT_SUCCESS(Status))
         {
-            Status = PspCreateWow64CpuArea(NewProcess,
+            Status = PspCreateWow64CpuArea(TargetHandle,
                                            &InitialTeb,
                                            ThreadStart,
                                            PtrToUlong(ImageInformation.TransferAddress),
@@ -2001,8 +2005,8 @@ NtCreateUserProcess(
         Status = PspCreateThread(&NewThread,
                                  ThreadDesiredAccess,
                                  ThreadObjectAttributes,
-                                 NewProcess,
                                  NULL,
+                                 Process,
                                  Attributes.ClientId,
                                  &Context,
                                  &InitialTeb,
@@ -2018,6 +2022,12 @@ NtCreateUserProcess(
 
     if (KernelParameters != NULL) ExFreePoolWithTag(KernelParameters, TAG_PS_PROCESS_PARAMETERS);
     PspFreeImageName(NameBuffer);
+    if (TargetHandle != NULL) ZwClose(TargetHandle);
+
+    if (NT_SUCCESS(Status))
+        Status = PspOpenNewObject(Process, PsProcessType, &Access, &NewProcess);
+    else
+        SeDeleteAccessState(&Access.State);
 
     if (NT_SUCCESS(Status) && Attributes.ImageInfo != NULL)
     {
@@ -2041,14 +2051,11 @@ NtCreateUserProcess(
 
     if (!NT_SUCCESS(Status))
     {
-        if (Process != NULL)
-        {
-            PspTerminateProcess(Process, Status);
-            ObDereferenceObject(Process);
-        }
+        PspTerminateProcess(Process, Status);
+        ObDereferenceObject(Process);
 
         if (NewThread != NULL) ZwClose(NewThread);
-        ZwClose(NewProcess);
+        if (NewProcess != NULL) ZwClose(NewProcess);
         ObDereferenceObject(Section);
         ZwClose(FileHandle);
         return Status;
@@ -2093,8 +2100,6 @@ NtCreateUserProcess(
             Info.SuccessState.ProtectedProcessLight = 1;
     }
 
-    ObDereferenceObject(Process);
-
     if (PreviousMode != KernelMode)
     {
         _SEH2_TRY
@@ -2126,5 +2131,15 @@ NtCreateUserProcess(
         *ThreadHandle = NewThread;
     }
 
+    if (!NT_SUCCESS(Status))
+    {
+        PspTerminateProcess(Process, Status);
+        ZwClose(SectionHandle);
+        ZwClose(FileHandle);
+        ZwClose(NewThread);
+        ZwClose(NewProcess);
+    }
+
+    ObDereferenceObject(Process);
     return Status;
 }
