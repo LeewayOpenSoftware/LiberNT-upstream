@@ -6,6 +6,12 @@
 host_c_test(NAME config.app_hive_close SOURCE t_app_hive_close.c COMPONENT ntoskrnl)
 host_c_test(NAME config.hive_flush_hard_errors SOURCE t_hive_flush_hard_errors.c COMPONENT ntoskrnl)
 
+file(GLOB CONFIG_COPY_CMLIB CONFIGURE_DEPENDS ${LIBERNT_HOST_SOURCE_ROOT}/sdk/lib/cmlib/*.c)
+host_c_test(NAME config.copy_key SOURCE t_copy_key.c COMPONENT ntoskrnl INCLUDES ${LIBERNT_HOST_SOURCE_ROOT}/sdk/lib/cmlib
+    SOURCES ${LIBERNT_HOST_SOURCE_ROOT}/ntos/config/cmmerge.c ${LIBERNT_HOST_SOURCE_ROOT}/ntos/config/cmkeysecurity.c
+            ${LIBERNT_HOST_SOURCE_ROOT}/ntos/config/cmsecurecache.c ${LIBERNT_HOST_SOURCE_ROOT}/ntos/config/cmbackend.c
+            ${LIBERNT_HOST_SOURCE_ROOT}/ntos/config/cmbigdata.c ${LIBERNT_HOST_SOURCE_ROOT}/ntos/config/cmkeyapi.c ${CONFIG_COPY_CMLIB})
+
 if(HOST_TEST_MKHIVE AND NOT CMAKE_HOST_WIN32)
 set(keyapi "${LIBERNT_HOST_SOURCE_ROOT}/ntos/config/cmkeyapi.c")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${keyapi}")
