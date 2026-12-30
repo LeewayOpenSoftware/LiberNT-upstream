@@ -7,6 +7,7 @@ COPYRIGHT:   Copyright 2026 Eitan Hadar <eitanhadar4@gmail.com>
 
 host_c_test(NAME atapi.mode_pages SOURCE t_mode_pages.c COMPONENT atapi)
 host_c_test(NAME atapi.six_byte_lba SOURCE t_six_byte_lba.c COMPONENT atapi)
+host_c_test(NAME atapi.request_queue SOURCE t_request_queue.c COMPONENT atapi LIBS pthread)
 
 host_extract(${CMAKE_CURRENT_BINARY_DIR}/scsi_sense.h SOURCE ${REACTOS_HOST_SOURCE_ROOT}/drivers/storage/ide/atapi/scsi.c
     FUNCTIONS AtaReqSetFixedSenseData AtaReqSetLbaInformation)
