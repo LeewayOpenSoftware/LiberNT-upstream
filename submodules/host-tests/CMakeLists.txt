@@ -134,6 +134,7 @@ option(HOST_TEST_BEEP "Build native beep driver tests" ON)
 option(HOST_TEST_MONITOR "Build native monitor driver tests" ON)
 option(HOST_TEST_RAMDISK "Build native RAM disk driver tests" ON)
 option(HOST_TEST_PARTMGR "Build native partition manager tests" ON)
+option(HOST_TEST_PO "Build native power manager tests" ON)
 option(HOST_TEST_MUP "Build native multiple UNC provider tests" ON)
 option(HOST_TEST_FASTFAT "Build native FAT file system driver tests" ON)
 option(HOST_TEST_WDFLDR "Build native WDF loader tests" ON)
@@ -395,6 +396,10 @@ endif()
 
 if(BUILD_TESTING AND HOST_TEST_PARTMGR)
     add_subdirectory(partmgr)
+if(BUILD_TESTING AND HOST_TEST_PO)
+    add_subdirectory(po)
+endif()
+
 endif()
 
 if(BUILD_TESTING AND HOST_TEST_MUP)
