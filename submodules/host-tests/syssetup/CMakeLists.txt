@@ -11,3 +11,10 @@ host_c_test(NAME syssetup.netcfg_component SOURCE t_netcfg_component.c
             INCLUDES ${LIBERNT_HOST_SOURCE_ROOT}/dll/win32/netcfgx ${NetInst}
             SOURCES ${NetInst}/netinst.c
             OPTIONS -fsanitize=address -fno-omit-frame-pointer LIBS -fsanitize=address)
+
+set(NetCfg ${LIBERNT_HOST_SOURCE_ROOT}/dll/win32/netcfgx)
+host_c_test(NAME syssetup.component_class SOURCE t_component_class.c
+            DEFINES UNICODE _UNICODE _WINSOCK2API_ _WINSOCKAPI_ INCLUDES ${NetCfg}
+            SOURCES ${NetCfg}/componentclass.c ${NetCfg}/netcfg_iface.c ${NetCfg}/inetcfgcomp_iface.c
+                    ${LIBERNT_HOST_SOURCE_ROOT}/sdk/lib/uuid/otherguids.c
+            OPTIONS -fsanitize=address -fno-omit-frame-pointer LIBS -fsanitize=address)

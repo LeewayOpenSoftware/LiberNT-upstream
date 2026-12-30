@@ -10,6 +10,7 @@ list(APPEND SOURCE
     ieframe.c
     netcfgx.c
     netshell.c
+    NetworkClass.c
     ole32.c
     prnfldr.c
     shdocvw.c
