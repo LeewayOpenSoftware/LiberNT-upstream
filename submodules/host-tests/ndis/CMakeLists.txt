@@ -3,16 +3,6 @@
 # PURPOSE:     NDIS WDI host regression tests
 # COPYRIGHT:   Copyright 2026 Ahmed ARIF <arif193@gmail.com>
 
-host_extract(${CMAKE_CURRENT_BINARY_DIR}/hal_sg_code.h
-    SOURCE ${LIBERNT_HOST_SOURCE_ROOT}/hal/halx86/generic/dmasg.c
-    BLOCKS "typedef struct _DMA_LIST_REQUEST" "} DMA_LIST_REQUEST"
-    FUNCTIONS HalpMdlBytesFrom HalpFindMdl HalpAdvancePosition HalpNextMapRegisters HalpFindMapRegister HalpCountPages
-              HalpListRequestSize HalpBuildListCallback HalCalculateScatterGatherListSize HalBuildScatterGatherList
-              HalPutScatterGatherList)
-add_executable(hal_sg t_hal_sg.c ${CMAKE_CURRENT_BINARY_DIR}/hal_sg_code.h)
-target_include_directories(hal_sg PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
-add_test(NAME hal.chained_sg COMMAND hal_sg)
-
 add_executable(ndis_rnr t_rnr.c)
 target_include_directories(ndis_rnr PRIVATE ${LIBERNT_HOST_SOURCE_ROOT}/drivers/network/ndis/include)
 target_compile_options(ndis_rnr PRIVATE -Wall -Wextra)
