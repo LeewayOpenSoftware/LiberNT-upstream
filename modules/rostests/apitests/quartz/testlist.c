@@ -10,10 +10,12 @@
 
 extern void func_DecoderFrameSize(void);
 extern void func_FilterGraphPosition(void);
+extern void func_MpegAudioChannels(void);
 
 const struct test winetest_testlist[] =
 {
     { "DecoderFrameSize", func_DecoderFrameSize },
     { "FilterGraphPosition", func_FilterGraphPosition },
+    { "MpegAudioChannels", func_MpegAudioChannels },
     { 0, 0 }
 };

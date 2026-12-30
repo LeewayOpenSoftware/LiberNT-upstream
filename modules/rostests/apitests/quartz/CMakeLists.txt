@@ -6,6 +6,7 @@
 list(APPEND SOURCE
     DecoderFrameSize.c
     FilterGraphPosition.c
+    MpegAudioChannels.c
     testlist.c)
 
 add_executable(quartz_apitest ${SOURCE})
