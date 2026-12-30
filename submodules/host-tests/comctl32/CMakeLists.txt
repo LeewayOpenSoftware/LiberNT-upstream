@@ -16,3 +16,9 @@ target_compile_options(comctl32_listview_label PRIVATE -Wall -Wextra -Werror -g 
 
 add_test(NAME comctl32.listview_label COMMAND comctl32_listview_label)
 set_tests_properties(comctl32.listview_label PROPERTIES TIMEOUT 20)
+
+host_c_test(NAME comctl32.tab_item_extra SOURCE t_tab_item_extra.c
+            DEFINES __WINESRC__ WINE_NO_TRACE_MSGS WINE_NO_DEBUG_MSGS _WINSOCK2API_ _WINSOCKAPI_
+            INCLUDES ${LIBERNT_HOST_SOURCE_ROOT}/dll/win32/comctl32 ${LIBERNT_HOST_SOURCE_ROOT}/sdk/include/wine
+            OPTIONS -fsanitize=address -fsanitize-recover=address -ffunction-sections -fdata-sections
+            LIBS -fsanitize=address -Wl,--gc-sections)
