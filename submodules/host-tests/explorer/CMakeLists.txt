@@ -80,7 +80,7 @@ add_test(NAME shell32.format_enum COMMAND shell32_format_enum)
 
 find_package(Threads REQUIRED)
 host_extract(${CMAKE_CURRENT_BINARY_DIR}/link_error_mode.inc
-             SOURCE ${LIBERNT_HOST_SOURCE_ROOT}/dll/win32/windows.storage/CShellLink.cpp
+             SOURCE ${LIBERNT_HOST_SOURCE_ROOT}/dll/win32/windows.storage/linkresolve.cpp
              FUNCTIONS CheckTarget)
 add_executable(windows_storage_link_error_mode t_link_error_mode.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/link_error_mode.inc)
@@ -93,17 +93,13 @@ foreach(CASE overlap extension exits)
     add_test(NAME windows_storage.link_error_mode_${CASE} COMMAND windows_storage_link_error_mode ${CASE})
 endforeach()
 
-host_extract(${CMAKE_CURRENT_BINARY_DIR}/link_lengths.inc
-             SOURCE ${REACTOS_HOST_SOURCE_ROOT}/dll/win32/windows.storage/CShellLink.cpp
-             FUNCTIONS Stream_LoadString Stream_ReadChunk Stream_LoadVolume Stream_LoadPath Stream_LoadLocation
-                       ShellLink_TerminateStrings? ShellLink_UpdatePath)
-add_executable(windows_storage_link_lengths t_link_lengths.cpp
-    ${CMAKE_CURRENT_BINARY_DIR}/link_lengths.inc)
-target_compile_features(windows_storage_link_lengths PRIVATE cxx_std_11)
-target_compile_definitions(windows_storage_link_lengths PRIVATE __LIBERNT__)
-target_include_directories(windows_storage_link_lengths PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
-target_compile_options(windows_storage_link_lengths PRIVATE -g -O1 -fshort-wchar -fno-builtin -fsanitize=address -fno-omit-frame-pointer)
-target_link_options(windows_storage_link_lengths PRIVATE -fsanitize=address)
+host_c_test(NAME windows_storage.link_lengths SOURCE t_link_lengths.cpp
+            SOURCES ../shelllink/guids.c ${LIBERNT_HOST_SOURCE_ROOT}/dll/win32/shlwapi/clist.c
+                    ${LIBERNT_HOST_SOURCE_ROOT}/sdk/lib/uuid/undoc.c
+            INCLUDES ${CMAKE_CURRENT_SOURCE_DIR}/include ${LIBERNT_HOST_SOURCE_ROOT}/sdk/lib/atl
+                     ${LIBERNT_HOST_SOURCE_ROOT}/dll/win32/shell32
+            DEFINES _ATL_NO_EXCEPTIONS UNICODE _UNICODE _WINSOCKAPI_ _WINSOCK2API_
+            OPTIONS -fno-access-control -fsanitize=address -fno-omit-frame-pointer LIBS -fsanitize=address)
 foreach(CASE relative folder string label volume blocks valid)
     add_test(NAME windows_storage.link_lengths_${CASE} COMMAND windows_storage_link_lengths ${CASE})
 endforeach()
