@@ -3,4 +3,11 @@
 # PURPOSE:     System setup tests
 # COPYRIGHT:   Copyright 2026 LiberNT
 
-host_c_test(NAME syssetup.network_component SOURCE t_network_component.c COMPONENT syssetup)
+set(NetInst ${LIBERNT_HOST_SOURCE_ROOT}/sdk/lib/netinst)
+host_c_test(NAME syssetup.network_component SOURCE t_network_component.c COMPONENT syssetup INCLUDES ${NetInst}
+            SOURCES ${NetInst}/netinst.c)
+host_c_test(NAME syssetup.netcfg_component SOURCE t_netcfg_component.c
+            DEFINES UNICODE _UNICODE _WINSOCK2API_ _WINSOCKAPI_
+            INCLUDES ${LIBERNT_HOST_SOURCE_ROOT}/dll/win32/netcfgx ${NetInst}
+            SOURCES ${NetInst}/netinst.c
+            OPTIONS -fsanitize=address -fno-omit-frame-pointer LIBS -fsanitize=address)
