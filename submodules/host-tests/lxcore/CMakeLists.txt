@@ -62,3 +62,16 @@ host_c_test(NAME lxcore.search SOURCE t_search.c INCLUDES "${CMAKE_CURRENT_BINAR
 host_extract("${CMAKE_CURRENT_BINARY_DIR}/key_namespace_ns.h" SOURCE "${lxcore_dir}/ns.c" FUNCTIONS LxNsDereference)
 host_c_test(NAME lxcore.key_namespace SOURCE t_key_namespace.c INCLUDES "${CMAKE_CURRENT_BINARY_DIR}" "${lxcore_dir}/amd64"
     SOURCES "${CMAKE_CURRENT_BINARY_DIR}/key_namespace_ns.h")
+
+host_extract("${CMAKE_CURRENT_BINARY_DIR}/unix_bind_types.h" SOURCE "${lxcore_dir}/socket.c"
+    BLOCKS "#define LX_UNIX_DEFAULT_BUFFER" "#define LX_UNIX_DEFAULT_BUFFER"
+           "typedef struct _LX_UNIX_MSG" "} LX_UNIX_MSG" "typedef struct _LX_UNIX_SOCKET LX_UNIX_SOCKET" "typedef struct _LX_UNIX_SOCKET LX_UNIX_SOCKET"
+           "struct _LX_UNIX_SOCKET" "}" "static LIST_ENTRY LxUnixBound" "static volatile LONG64 LxSocketInode"
+           "typedef struct _LX_UNIX_ADDRESS" "} LX_UNIX_ADDRESS")
+host_extract("${CMAKE_CURRENT_BINARY_DIR}/unix_bind.h" SOURCE "${lxcore_dir}/socket.c"
+    FUNCTIONS LxUnixLock LxUnixUnlock LxUnixFreeMessage LxUnixReference LxUnixUnlist LxUnixDereference LxUnixCreate
+              LxUnixParseAddress LxUnixBindAddress)
+host_extract("${CMAKE_CURRENT_BINARY_DIR}/unix_bind_call.h" SOURCE "${lxcore_dir}/socket.c" BLOCKS "LX_SYSCALL(LxSysBind)" "}")
+host_c_test(NAME lxcore.unix_bind SOURCE t_unix_bind.c INCLUDES "${CMAKE_CURRENT_BINARY_DIR}" "${lxcore_dir}/amd64"
+    SOURCES "${CMAKE_CURRENT_BINARY_DIR}/unix_bind_types.h" "${CMAKE_CURRENT_BINARY_DIR}/unix_bind.h"
+            "${CMAKE_CURRENT_BINARY_DIR}/unix_bind_call.h" LIBS pthread)
