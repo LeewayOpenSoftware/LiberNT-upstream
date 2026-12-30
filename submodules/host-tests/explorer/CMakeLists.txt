@@ -155,3 +155,9 @@ host_c_test(NAME explorer.full_screen_taskbars SOURCE t_full_screen_taskbars.cpp
                      ${CMAKE_CURRENT_BINARY_DIR}
             DEFINES _ATL_NO_EXCEPTIONS
             OPTIONS -fno-access-control)
+
+host_c_test(NAME explorer.pinned_program SOURCE t_pinned_program.cpp COMPONENT explorer
+            SOURCES ../shelllink/guids.c
+            INCLUDES ${CMAKE_CURRENT_SOURCE_DIR}/include ${LIBERNT_HOST_SOURCE_ROOT}/sdk/lib/atl
+            DEFINES _ATL_NO_EXCEPTIONS _WINSOCKAPI_ _WINSOCK2API_
+            OPTIONS -fsanitize=address -fno-omit-frame-pointer LIBS -fsanitize=address)
