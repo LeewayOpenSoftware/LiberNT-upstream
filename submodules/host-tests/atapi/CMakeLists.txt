@@ -23,7 +23,7 @@ host_c_test(NAME atapi.device_pnp SOURCE t_device_pnp.c COMPONENT atapi SOURCES 
 host_c_test(NAME atapi.channel SOURCE t_channel.c COMPONENT atapi DEFINES _vsnprintf=ChannelPrint
     SOURCES ${ATAPI_CHANNEL} ${ATAPI_SOURCE}/atapi.c ${ATAPI_SOURCE}/enum.c ${ATAPI_DEVICE})
 
-host_extract(${CMAKE_CURRENT_BINARY_DIR}/scsi_sense.h SOURCE ${REACTOS_HOST_SOURCE_ROOT}/drivers/storage/ide/atapi/scsi.c
+host_extract(${CMAKE_CURRENT_BINARY_DIR}/scsi_sense.h SOURCE ${REACTOS_HOST_SOURCE_ROOT}/drivers/storage/ide/atapi/reqcomplete.c
     FUNCTIONS AtaReqSetFixedSenseData AtaReqSetLbaInformation)
 host_c_test(NAME atapi.error_lba SOURCE t_error_lba.c COMPONENT atapi
             INCLUDES ${CMAKE_CURRENT_BINARY_DIR} SOURCES ${CMAKE_CURRENT_BINARY_DIR}/scsi_sense.h)
