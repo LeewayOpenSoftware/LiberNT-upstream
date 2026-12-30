@@ -51,3 +51,7 @@ host_extract("${CMAKE_CURRENT_BINARY_DIR}/lookup_walk.h" SOURCE "${lxcore_dir}/v
     FUNCTIONS LxPathNormalize LxPathJoin LxLookupWalk)
 host_c_test(NAME lxcore.lookup SOURCE t_lookup.c INCLUDES "${CMAKE_CURRENT_BINARY_DIR}" "${lxcore_dir}/amd64"
     SOURCES "${CMAKE_CURRENT_BINARY_DIR}/lookup_walk.h")
+
+host_extract("${CMAKE_CURRENT_BINARY_DIR}/key_namespace_ns.h" SOURCE "${lxcore_dir}/ns.c" FUNCTIONS LxNsDereference)
+host_c_test(NAME lxcore.key_namespace SOURCE t_key_namespace.c INCLUDES "${CMAKE_CURRENT_BINARY_DIR}" "${lxcore_dir}/amd64"
+    SOURCES "${CMAKE_CURRENT_BINARY_DIR}/key_namespace_ns.h")
