@@ -271,6 +271,7 @@ PspCreateThread(
     PETHREAD Thread = NULL;
     PVOID KernelStack = NULL;
     PTEB Teb = NULL;
+    GROUP_AFFINITY Affinity;
     HANDLE Handle;
     NTSTATUS Status;
 
@@ -301,7 +302,7 @@ PspCreateThread(
 
     if (Attributes != NULL)
     {
-        Status = PspCheckThreadAttributes(Process, Attributes);
+        Status = PspCheckThreadAttributes(Process, Attributes, &Affinity);
         if (!NT_SUCCESS(Status))
         {
             ObDereferenceObject(Process);

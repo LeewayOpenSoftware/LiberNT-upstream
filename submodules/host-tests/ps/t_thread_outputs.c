@@ -6,303 +6,120 @@
  * COPYRIGHT:   Copyright 2026 LiberNT
  */
 
-#include <ntoskrnl.h>
-#include "ntos/ps/pspriv.h"
-#include <hostrt.h>
+#include "threadhost.h"
 #include <sys/mman.h>
 
-#undef ExGetPreviousMode
-#define ExGetPreviousMode() HostPreviousMode
-
-#define THREAD_HANDLE ((HANDLE)(ULONG_PTR)0x80)
-#define THREAD_ID     ((HANDLE)(ULONG_PTR)0x1234)
-#define PROCESS_ID    ((HANDLE)(ULONG_PTR)0x5678)
-#define TARGET_HANDLE ((HANDLE)(LONG_PTR)(LONG)0x80000100)
-#define PROCESSORS    4
-#define ALL_PROCESSORS (((KAFFINITY)1 << PROCESSORS) - 1)
-#define NO_PROCESSOR  MAXULONG
-
-KPROCESSOR_MODE HostPreviousMode = UserMode;
-POBJECT_TYPE PsProcessType, PsThreadType;
-ULONG MmReadClusterSize = 7;
-ULONG PspProcessNotifyRoutineCount, PspThreadNotifyRoutineCount;
-PVOID PspRtlUserThreadStart;
-
-static ETHREAD Creator;
-static EPROCESS Process;
-static TEB Teb;
-static union { ETHREAD Thread; UCHAR Bytes[sizeof(ETHREAD) + 4096]; } New;
-static ULONG Handles, ProcessReferences, UserModeEntries, Terminations, Readied, Held, Started;
-static ULONG Made, Stacks, Ideal;
-static KAFFINITY Affinity, ProcessAffinity, ConfineTo;
-static NTSTATUS InsertStatus;
+static EJOB Job, ParentJob;
+static PEJOB JoinedJob, JobMeanwhile;
+static KAFFINITY ConfineTo;
 static HANDLE Written;
 static CLIENT_ID ClientId;
 static PVOID TebAddress, Page;
-static PSP_CREATE_ATTRIBUTES Wanted;
+static struct { SIZE_T TotalLength; PS_ATTRIBUTE Attributes[4]; } Wanted;
+static GROUP_AFFINITY WantedAffinity;
+static PROCESSOR_NUMBER WantedProcessor;
 static struct { KAFFINITY Affinity; ULONG Ideal; PVOID TebAddress; HANDLE Thread; } AtStart;
 
-NTSTATUS NTAPI
-ObCreateObject(KPROCESSOR_MODE ProbeMode, POBJECT_TYPE Type, POBJECT_ATTRIBUTES Attributes, KPROCESSOR_MODE Mode,
-               PVOID Context, ULONG Size, ULONG Paged, ULONG NonPaged, PVOID *Object)
-{
-    HOST_CHECK(Size <= sizeof(New));
-    Made++;
-    *Object = &New.Thread;
-    return STATUS_SUCCESS;
-}
-
-LONG_PTR FASTCALL
-ObfReferenceObject(PVOID Object)
-{
-    ProcessReferences += Object == &Process;
-    return 1;
-}
-
-LONG_PTR FASTCALL
-ObfDereferenceObject(PVOID Object)
-{
-    ProcessReferences -= Object == &Process;
-    return 1;
-}
-
-NTSTATUS NTAPI
-ObInsertObject(PVOID Object, PACCESS_STATE State, ACCESS_MASK Access, ULONG Bias, PVOID *NewObject, PHANDLE Handle)
-{
-    HOST_CHECK_MSG(Started == 1, "the thread can be opened before it is started, which resets what is set on it");
-    if (!NT_SUCCESS(InsertStatus))
-        return InsertStatus;
-    Handles++;
-    *Handle = THREAD_HANDLE;
-    return STATUS_SUCCESS;
-}
-
-NTSTATUS NTAPI
-ObReferenceObjectByHandle(HANDLE Handle, ACCESS_MASK Access, POBJECT_TYPE Type, KPROCESSOR_MODE Mode, PVOID *Object,
-                          POBJECT_HANDLE_INFORMATION Information)
-{
-    *Object = Handle == THREAD_HANDLE ? (PVOID)&New.Thread : (PVOID)&Process;
-    ObfReferenceObject(*Object);
-    return STATUS_SUCCESS;
-}
-
-NTSTATUS NTAPI
-ObOpenObjectByPointer(PVOID Object, ULONG Attributes, PACCESS_STATE State, ACCESS_MASK Access, POBJECT_TYPE Type,
-                      KPROCESSOR_MODE Mode, PHANDLE Handle)
-{
-    *Handle = TARGET_HANDLE;
-    return STATUS_SUCCESS;
-}
-
-static NTSTATUS
-CloseHandle(HANDLE Handle)
-{
-    if (Handle == TARGET_HANDLE)
-        return STATUS_SUCCESS;
-    HOST_CHECK(Handle == THREAD_HANDLE && Handles == 1);
-    Handles--;
-    return STATUS_SUCCESS;
-}
-
-NTSTATUS NTAPI ZwClose(HANDLE Handle) { return CloseHandle(Handle); }
-NTSTATUS NTAPI ObCloseHandle(HANDLE Handle, KPROCESSOR_MODE Mode) { return CloseHandle(Handle); }
-
-NTSTATUS NTAPI
-PspInsertCid(PVOID Object, PHANDLE Cid)
-{
-    *Cid = THREAD_ID;
-    return STATUS_SUCCESS;
-}
-
-PVOID NTAPI MmCreateKernelStack(BOOLEAN Gui, UCHAR Node) { return &New; }
-
-NTSTATUS NTAPI
-MmCreateTeb(PEPROCESS Target, PCLIENT_ID ClientId, PINITIAL_TEB InitialTeb, PINITIAL_TEB Wow64InitialTeb, PTEB *Base)
-{
-    *Base = &Teb;
-    return STATUS_SUCCESS;
-}
-
-NTSTATUS NTAPI
-KeInitThread(PKTHREAD Thread, PVOID KernelStack, PKSYSTEM_ROUTINE SystemRoutine, PKSTART_ROUTINE StartRoutine,
-             PVOID StartContext, PCONTEXT Context, PVOID TebBase, PKPROCESS Owner)
-{
-    Thread->Teb = TebBase;
-    Thread->Process = Owner;
-    Thread->ApcState.Process = Owner;
-    Thread->State = Initialized;
-    return STATUS_SUCCESS;
-}
-
-NTSTATUS NTAPI
-PspAllocateUserStack(HANDLE Target, ULONG_PTR ZeroBits, SIZE_T Reserve, SIZE_T Commit, SIZE_T Guard, PINITIAL_TEB InitialTeb)
-{
-    memset(InitialTeb, 0, sizeof(*InitialTeb));
-    Stacks++;
-    return STATUS_SUCCESS;
-}
-
-NTSTATUS NTAPI
-ZwFreeVirtualMemory(HANDLE Target, PVOID *Base, PSIZE_T Size, ULONG Type)
-{
-    Stacks--;
-    return STATUS_SUCCESS;
-}
-
-VOID NTAPI
-PsArchInitializeUserThreadContext(PCONTEXT Context, PVOID ThreadStart, PVOID StartRoutine, PVOID Argument, PVOID StackBase)
-{
-}
-
-NTSTATUS NTAPI
-PspCaptureAttributes(PPS_ATTRIBUTE_LIST List, KPROCESSOR_MODE Mode, PPSP_CREATE_ATTRIBUTES Attributes)
-{
-    *Attributes = Wanted;
-    return STATUS_SUCCESS;
-}
-
-USHORT NTAPI KeQueryActiveGroupCount(VOID) { return 1; }
-KAFFINITY NTAPI KeQueryGroupAffinity(USHORT Group) { return Group == 0 ? ALL_PROCESSORS : 0; }
-KAFFINITY NTAPI KeQueryGroupAffinityProcess(PKPROCESS Target, USHORT Group) { return Group == 0 ? ProcessAffinity : 0; }
-
-ULONG NTAPI
-KeGetProcessorIndexFromNumber(PPROCESSOR_NUMBER Number)
-{
-    return Number->Group == 0 && Number->Number < PROCESSORS ? Number->Number : INVALID_PROCESSOR_INDEX;
-}
-
-VOID NTAPI
-KeSetGroupAffinityThread(PKTHREAD Thread, USHORT Group, KAFFINITY Mask)
-{
-    HOST_CHECK(Thread == &New.Thread.Tcb && Started == 1 && Group == 0);
-    Affinity = Mask;
-}
-
-NTSTATUS NTAPI
-KeSetIdealProcessorThreadEx(PKTHREAD Thread, PPROCESSOR_NUMBER Number, PPROCESSOR_NUMBER Previous)
-{
-    ULONG Index = KeGetProcessorIndexFromNumber(Number);
-
-    HOST_CHECK(Thread == &New.Thread.Tcb && Started == 1);
-    if (Index == INVALID_PROCESSOR_INDEX)
-        return STATUS_INVALID_PARAMETER;
-    Ideal = Index;
-    return STATUS_SUCCESS;
-}
-
-/* A page the caller takes away after it was probed */
-NTSTATUS NTAPI
-PspInsertThread(PETHREAD Thread, PEPROCESS Target, BOOLEAN FirstThread)
+/* The caller takes a page away after it was probed, and the process is confined after the attributes were checked */
+static void
+ChangeProcess(void)
 {
     if (mprotect(Page, PAGE_SIZE, PROT_NONE) != 0)
         HostFail("mprotect");
     if (ConfineTo != 0)
         ProcessAffinity = ConfineTo;
-    Target->ActiveThreads++;
-    return STATUS_SUCCESS;
+    if (JobMeanwhile != NULL)
+        First.Job = JobMeanwhile;
 }
 
-ULONG NTAPI KeSuspendThread(PKTHREAD Thread) { return Thread->SuspendCount++; }
-
-ULONG NTAPI
-KeForceResumeThread(PKTHREAD Thread)
+static void
+RememberStart(void)
 {
-    ULONG Count = Thread->SuspendCount;
-
-    Thread->SuspendCount = 0;
-    return Count;
-}
-
-VOID NTAPI KeStartThread(PKTHREAD Thread)
-{
-    HOST_CHECK(Thread->State == Initialized && Started == 0);
-    Started++;
-    Affinity = ProcessAffinity;
-    Ideal = NO_PROCESSOR;
-}
-
-VOID NTAPI PspLabelWithPrimaryToken(PVOID Object, PEPROCESS Target) { }
-VOID NTAPI DbgkCreateThread(PETHREAD Thread, PVOID StartAddress) { }
-NTSTATUS NTAPI PspTerminateProcess(PEPROCESS Target, NTSTATUS Status) { return STATUS_SUCCESS; }
-
-VOID NTAPI
-PspArchInitializeUserThreadStartup(PKEXCEPTION_FRAME ExceptionFrame, PKTRAP_FRAME TrapFrame)
-{
-    UserModeEntries++;
-}
-
-NTSTATUS NTAPI
-PspTerminateThreadByPointer(PETHREAD Thread, NTSTATUS ExitStatus, BOOLEAN Self)
-{
-    HOST_CHECK(Self && Thread == PsGetCurrentThread() && Thread == &New.Thread);
-    Terminations++;
-    return STATUS_SUCCESS;
-}
-
-#include "thread_attributes.h"
-#include "thread_outputs.h"
-
-/* A suspended thread stops before its first look at anything, so only one that is not held gets to its start-up */
-VOID NTAPI
-KeReadyThread(PKTHREAD Thread)
-{
-    HOST_CHECK(Thread == &New.Thread.Tcb && Started == 1 && Readied == 0);
-    Readied++;
     AtStart.Affinity = Affinity;
     AtStart.Ideal = Ideal;
     AtStart.TebAddress = TebAddress;
     AtStart.Thread = Written;
-    if (Thread->SuspendCount != 0)
-    {
-        Held++;
-        return;
-    }
-    __writegsqword(FIELD_OFFSET(KIPCR, Prcb.CurrentThread), (ULONG64)Thread);
-    PspUserThreadStartup(NULL, NULL);
-    __writegsqword(FIELD_OFFSET(KIPCR, Prcb.CurrentThread), (ULONG64)&Creator);
 }
 
 static NTSTATUS
 Create(PHANDLE Handle, BOOLEAN Suspended, NTSTATUS Insert)
 {
-    memset(&Process, 0, sizeof(Process));
+    ResetHost(PROCESS_CREATE_THREAD);
     memset(&AtStart, 0, sizeof(AtStart));
     if (mprotect(Page, PAGE_SIZE, PROT_READ | PROT_WRITE) != 0)
         HostFail("mprotect");
-    Process.UniqueProcessId = PROCESS_ID;
-    Process.CreateReported = TRUE;
-    ProcessAffinity = 0x7;
-    Handles = ProcessReferences = UserModeEntries = Terminations = Readied = Held = Started = Made = Stacks = 0;
+    First.Job = JoinedJob;
     InsertStatus = Insert;
     Written = TebAddress = ClientId.UniqueProcess = ClientId.UniqueThread = NULL;
-    return NtCreateThreadEx(Handle, THREAD_ALL_ACCESS, NULL, NtCurrentProcess(), (PVOID)(ULONG_PTR)0x401000, NULL,
-                            Suspended ? THREAD_CREATE_FLAGS_CREATE_SUSPENDED : 0, 0, 0, 0, NULL);
+    return NtCreateThreadEx(Handle, THREAD_ALL_ACCESS, NULL, USER_HANDLE, (PVOID)(ULONG_PTR)0x401000, NULL,
+                            Suspended ? THREAD_CREATE_FLAGS_CREATE_SUSPENDED : 0, 0, 0, 0,
+                            Wanted.TotalLength != 0 ? (PPS_ATTRIBUTE_LIST)&Wanted : NULL);
 }
 
 static void
-Want(PCLIENT_ID Client, PVOID *Teb)
+AddAttribute(ULONG_PTR Attribute, PVOID Value, SIZE_T Size)
+{
+    ULONG Index = Wanted.TotalLength != 0 ? (ULONG)((Wanted.TotalLength - sizeof(SIZE_T)) / sizeof(PS_ATTRIBUTE)) : 0;
+
+    Wanted.Attributes[Index].Attribute = Attribute;
+    Wanted.Attributes[Index].Size = Size;
+    Wanted.Attributes[Index].ValuePtr = Value;
+    Wanted.TotalLength = sizeof(SIZE_T) + (Index + 1) * sizeof(PS_ATTRIBUTE);
+}
+
+static void
+Want(PCLIENT_ID Client, PVOID *Block)
 {
     memset(&Wanted, 0, sizeof(Wanted));
-    Wanted.ClientId = Client;
-    Wanted.TebAddress = Teb;
+    if (Client != NULL)
+        AddAttribute(PS_ATTRIBUTE_CLIENT_ID, Client, sizeof(*Client));
+    if (Block != NULL)
+        AddAttribute(PS_ATTRIBUTE_TEB_ADDRESS, Block, sizeof(*Block));
+}
+
+static void
+AddIdeal(USHORT Group, UCHAR Number)
+{
+    memset(&WantedProcessor, 0, sizeof(WantedProcessor));
+    WantedProcessor.Group = Group;
+    WantedProcessor.Number = Number;
+    AddAttribute(PS_ATTRIBUTE_IDEAL_PROCESSOR, &WantedProcessor, sizeof(WantedProcessor));
 }
 
 static void
 WantAffinity(USHORT Group, KAFFINITY Mask)
 {
     Want(&ClientId, &TebAddress);
-    Wanted.HasGroupAffinity = TRUE;
-    Wanted.GroupAffinity.Group = Group;
-    Wanted.GroupAffinity.Mask = Mask;
+    memset(&WantedAffinity, 0, sizeof(WantedAffinity));
+    WantedAffinity.Group = Group;
+    WantedAffinity.Mask = Mask;
+    AddAttribute(PS_ATTRIBUTE_GROUP_AFFINITY, &WantedAffinity, sizeof(WantedAffinity));
 }
 
 static void
 WantIdeal(USHORT Group, UCHAR Number)
 {
     Want(&ClientId, &TebAddress);
-    Wanted.HasIdealProcessor = TRUE;
-    Wanted.IdealProcessor.Group = Group;
-    Wanted.IdealProcessor.Number = Number;
+    AddIdeal(Group, Number);
+}
+
+static void
+WantBoth(KAFFINITY Mask, USHORT Group, UCHAR Number)
+{
+    WantAffinity(0, Mask);
+    AddIdeal(Group, Number);
+}
+
+static void
+WantJobs(KAFFINITY Limit, KAFFINITY ParentLimit)
+{
+    memset(&Job, 0, sizeof(Job));
+    memset(&ParentJob, 0, sizeof(ParentJob));
+    Job.LimitFlags = Limit != 0 ? JOB_OBJECT_LIMIT_AFFINITY : JOB_OBJECT_LIMIT_ACTIVE_PROCESS;
+    Job.Affinity.Bitmap[0] = Limit;
+    Job.ParentJob = &ParentJob;
+    ParentJob.LimitFlags = ParentLimit != 0 ? JOB_OBJECT_LIMIT_AFFINITY : JOB_OBJECT_LIMIT_ACTIVE_PROCESS;
+    ParentJob.Affinity.Bitmap[0] = ParentLimit;
 }
 
 static void
@@ -311,11 +128,11 @@ Works(const char *What, BOOLEAN Suspended, KAFFINITY Mask, ULONG Number)
     NTSTATUS Status = Create(&Written, Suspended, STATUS_SUCCESS);
 
     HOST_CHECK_MSG(Status == STATUS_SUCCESS, "%s: %#x", What, (unsigned)Status);
-    HOST_CHECK(Written == THREAD_HANDLE && Handles == 1 && Stacks == 1 && Made == 1);
-    HOST_CHECK(Wanted.ClientId == NULL || (ClientId.UniqueProcess == PROCESS_ID && ClientId.UniqueThread == THREAD_ID));
-    HOST_CHECK(Wanted.TebAddress == NULL || TebAddress == &Teb);
+    HOST_CHECK(Written == THREAD_HANDLE && ThreadHandles == 1 && LiveRegions(&First) == 1 && Made == 1);
+    HOST_CHECK(Wanted.TotalLength == 0 || (ClientId.UniqueProcess == PROCESS_ID && ClientId.UniqueThread == THREAD_ID));
+    HOST_CHECK(Wanted.TotalLength == 0 || TebAddress == &Teb);
     HOST_CHECK(Readied == 1 && Held == Suspended && UserModeEntries == !Suspended && Terminations == 0);
-    HOST_CHECK(ProcessReferences == 1);
+    HOST_CHECK(ProcessReferences == 1 && ThreadReferences == 2);
     HOST_CHECK_MSG(AtStart.Affinity == Mask && AtStart.Ideal == Number, "%s: readied with affinity %#zx and processor %d",
                    What, (size_t)AtStart.Affinity, (int)AtStart.Ideal);
     HOST_CHECK_MSG(AtStart.Thread == Written && AtStart.TebAddress == TebAddress,
@@ -331,13 +148,134 @@ Fails(const char *What, PHANDLE Handle, BOOLEAN Suspended, NTSTATUS Insert, NTST
 
     HOST_CHECK_MSG(Written == NULL, "%s%s: handle %p is returned", What, State, Written);
     HOST_CHECK_MSG(Status == Expected, "%s%s: %#x, not %#x", What, State, (unsigned)Status, (unsigned)Expected);
-    HOST_CHECK_MSG(Handles == 0, "%s%s: the handle stays open", What, State);
+    HOST_CHECK_MSG(ThreadHandles == 0 && Handles[4].Value == NULL, "%s%s: a handle stays open", What, State);
     HOST_CHECK_MSG(UserModeEntries == 0, "%s%s: the thread runs in user mode", What, State);
     HOST_CHECK_MSG(Made == Thread && Readied == Thread && Held == 0 && Terminations == Thread,
                    "%s%s: made %u, readied %u, held %u, ended %u", What, State, (unsigned)Made, (unsigned)Readied,
                    (unsigned)Held, (unsigned)Terminations);
-    HOST_CHECK_MSG(Stacks == 0, "%s%s: the user stack stays", What, State);
-    HOST_CHECK_MSG(ProcessReferences == Thread, "%s%s: %u process references", What, State, (unsigned)ProcessReferences);
+    HOST_CHECK_MSG(LiveRegions(&First) == 0, "%s%s: the user stack stays", What, State);
+    HOST_CHECK_MSG(ProcessReferences == Thread && ThreadReferences == Thread, "%s%s: %d process and %d thread references", What,
+                   State, (int)ProcessReferences, (int)ThreadReferences);
+}
+
+static void
+CheckPlaces(BOOLEAN Suspended)
+{
+    WantAffinity(0, 0x6);
+    Works("affinity", Suspended, 0x6, NO_PROCESSOR);
+    WantAffinity(0, 0);
+    Works("empty affinity", Suspended, ALL_PROCESSORS, NO_PROCESSOR);
+    WantAffinity(0, 0x9);
+    Works("affinity outside the process", Suspended, 0x9, NO_PROCESSOR);
+    WantIdeal(0, 2);
+    Works("ideal processor", Suspended, ALL_PROCESSORS, 2);
+    WantIdeal(0, 3);
+    Works("ideal processor outside the process", Suspended, ALL_PROCESSORS, 3);
+    WantBoth(0x3, 0, 1);
+    Works("both", Suspended, 0x3, 1);
+    WantBoth(0, 0, 3);
+    Works("empty affinity, ideal processor", Suspended, ALL_PROCESSORS, 3);
+    WantAffinity(0, 0x6);
+    ConfineTo = 0x1;
+    Works("affinity, process confined meanwhile", Suspended, 0x6, NO_PROCESSOR);
+    ConfineTo = 0;
+
+    WantAffinity(1, 0x1);
+    Fails("affinity, no such group", &Written, Suspended, STATUS_SUCCESS, STATUS_INVALID_PARAMETER, FALSE);
+    WantAffinity(1, 0);
+    Fails("empty affinity, no such group", &Written, Suspended, STATUS_SUCCESS, STATUS_INVALID_PARAMETER, FALSE);
+    WantAffinity(0, (KAFFINITY)1 << PROCESSORS);
+    Fails("absent processor", &Written, Suspended, STATUS_SUCCESS, STATUS_INVALID_PARAMETER, FALSE);
+    WantAffinity(0, ((KAFFINITY)1 << PROCESSORS) | 1);
+    Fails("present and absent processor", &Written, Suspended, STATUS_SUCCESS, STATUS_INVALID_PARAMETER, FALSE);
+    WantAffinity(0, 0x1);
+    WantedAffinity.Reserved[2] = 1;
+    Fails("reserved field", &Written, Suspended, STATUS_SUCCESS, STATUS_INVALID_PARAMETER, FALSE);
+    WantIdeal(0, PROCESSORS);
+    Fails("no such ideal processor", &Written, Suspended, STATUS_SUCCESS, STATUS_INVALID_PARAMETER, FALSE);
+    WantIdeal(1, 0);
+    Fails("ideal processor, no such group", &Written, Suspended, STATUS_SUCCESS, STATUS_INVALID_PARAMETER, FALSE);
+    WantBoth(0x3, 0, 2);
+    Fails("ideal processor behind the affinity", &Written, Suspended, STATUS_SUCCESS, STATUS_INVALID_PARAMETER_MIX, FALSE);
+    WantBoth(0x6, 0, 0);
+    Fails("ideal processor before the affinity", &Written, Suspended, STATUS_SUCCESS, STATUS_INVALID_PARAMETER_MIX, FALSE);
+}
+
+static void
+CheckJobPlaces(const char *What, KAFFINITY Limit, KAFFINITY ParentLimit, BOOLEAN Suspended)
+{
+    KAFFINITY Allowed = (Limit != 0 ? Limit : ALL_PROCESSORS) & (ParentLimit != 0 ? ParentLimit : ALL_PROCESSORS);
+    KAFFINITY Mask;
+    UCHAR Number;
+
+    WantJobs(Limit, ParentLimit);
+    JoinedJob = &Job;
+    Want(&ClientId, &TebAddress);
+    Works(What, Suspended, 0x7, NO_PROCESSOR);
+    for (Mask = 0; Mask <= ALL_PROCESSORS; Mask++)
+    {
+        WantAffinity(0, Mask);
+        if ((Mask & ~Allowed) == 0)
+            Works(What, Suspended, Mask != 0 ? Mask : Allowed, NO_PROCESSOR);
+        else
+            Fails(What, &Written, Suspended, STATUS_SUCCESS, STATUS_UNSUCCESSFUL, FALSE);
+    }
+    for (Number = 0; Number < PROCESSORS; Number++)
+    {
+        WantIdeal(0, Number);
+        if (Allowed == ALL_PROCESSORS)
+            Works(What, Suspended, ALL_PROCESSORS, Number);
+        else
+            Fails(What, &Written, Suspended, STATUS_SUCCESS, STATUS_UNSUCCESSFUL, FALSE);
+        WantBoth(0, 0, Number);
+        Works(What, Suspended, Allowed, Number);
+    }
+    JoinedJob = NULL;
+    HOST_CHECK_MSG(Job.JobLock.ActiveCount == 0 && ParentJob.JobLock.ActiveCount == 0 && PspJobListLock.ActiveCount == 0,
+                   "%s: a job lock is still held", What);
+}
+
+/* A job that the process joins while its thread is made keeps the thread where the job wants it */
+static void
+CheckJobMeanwhile(BOOLEAN Suspended)
+{
+    WantJobs(0x1, 0);
+    JobMeanwhile = &Job;
+    ConfineTo = 0x1;
+    WantAffinity(0, 0x6);
+    Works("affinity outside a job joined meanwhile", Suspended, 0x1, NO_PROCESSOR);
+    WantAffinity(0, 0x1);
+    Works("affinity inside a job joined meanwhile", Suspended, 0x1, NO_PROCESSOR);
+    JobMeanwhile = NULL;
+    ConfineTo = 0;
+}
+
+static void
+CheckListLength(void)
+{
+    static const struct { SIZE_T Length; NTSTATUS Expected; } Cases[] =
+    {
+        { 0, STATUS_INVALID_PARAMETER },
+        { sizeof(SIZE_T) - 1, STATUS_INVALID_PARAMETER },
+        { sizeof(SIZE_T), STATUS_INVALID_PARAMETER },
+        { sizeof(SIZE_T) + sizeof(PS_ATTRIBUTE) - 1, STATUS_INVALID_PARAMETER },
+        { sizeof(SIZE_T) + sizeof(PS_ATTRIBUTE), STATUS_SUCCESS },
+        { sizeof(SIZE_T) + (SIZE_T)(PSP_MAX_ATTRIBUTES + 1) * sizeof(PS_ATTRIBUTE), STATUS_INVALID_PARAMETER },
+    };
+    static PS_ATTRIBUTE_LIST List;
+    PSP_CREATE_ATTRIBUTES Attributes;
+    NTSTATUS Status;
+    ULONG i;
+
+    List.Attributes[0].Attribute = PS_ATTRIBUTE_PREFERRED_NODE;
+    Status = PspCaptureAttributes(NULL, KernelMode, &Attributes);
+    HOST_CHECK_MSG(Status == STATUS_SUCCESS, "no list: %#x", (unsigned)Status);
+    for (i = 0; i < RTL_NUMBER_OF(Cases); i++)
+    {
+        List.TotalLength = Cases[i].Length;
+        Status = PspCaptureAttributes(&List, KernelMode, &Attributes);
+        HOST_CHECK_MSG(Status == Cases[i].Expected, "list of %zu bytes: %#x", (size_t)Cases[i].Length, (unsigned)Status);
+    }
 }
 
 int
@@ -348,43 +286,24 @@ main(void)
     Page = mmap(NULL, PAGE_SIZE, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     if (Page == MAP_FAILED)
         HostFail("mmap");
-    Creator.Tcb.ApcState.Process = &Process.Pcb;
-    __writegsqword(FIELD_OFFSET(KIPCR, Prcb.CurrentThread), (ULONG64)&Creator);
+    Meanwhile = ChangeProcess;
+    AtReady = RememberStart;
 
     for (Suspended = 0; Suspended < 2; Suspended++)
     {
         for (Mode = KernelMode; Mode <= UserMode; Mode++)
         {
-            HostPreviousMode = (KPROCESSOR_MODE)Mode;
+            Creator.Tcb.PreviousMode = (CHAR)Mode;
             Want(NULL, NULL);
             Works("no attributes", (BOOLEAN)Suspended, 0x7, NO_PROCESSOR);
             Want(&ClientId, &TebAddress);
             Works("client ID and block", (BOOLEAN)Suspended, 0x7, NO_PROCESSOR);
-            WantAffinity(0, 0x6);
-            Works("affinity", (BOOLEAN)Suspended, 0x6, NO_PROCESSOR);
-            WantIdeal(0, 2);
-            Works("ideal processor", (BOOLEAN)Suspended, 0x7, 2);
-            WantAffinity(0, 0x3);
-            Wanted.HasIdealProcessor = TRUE;
-            Wanted.IdealProcessor.Number = 1;
-            Works("both", (BOOLEAN)Suspended, 0x3, 1);
-            WantAffinity(0, 0x6);
-            ConfineTo = 0x1;
-            Works("affinity, process confined meanwhile", (BOOLEAN)Suspended, 0x1, NO_PROCESSOR);
-            ConfineTo = 0;
-
-            WantAffinity(1, 0x1);
-            Fails("affinity, no such group", &Written, (BOOLEAN)Suspended, STATUS_SUCCESS, STATUS_INVALID_PARAMETER, FALSE);
-            WantAffinity(0, 0);
-            Fails("empty affinity", &Written, (BOOLEAN)Suspended, STATUS_SUCCESS, STATUS_INVALID_PARAMETER, FALSE);
-            WantAffinity(0, 0x9);
-            Fails("affinity outside the process", &Written, (BOOLEAN)Suspended, STATUS_SUCCESS, STATUS_INVALID_PARAMETER,
-                  FALSE);
-            WantIdeal(0, PROCESSORS);
-            Fails("no such ideal processor", &Written, (BOOLEAN)Suspended, STATUS_SUCCESS, STATUS_INVALID_PARAMETER, FALSE);
-            WantIdeal(1, 0);
-            Fails("ideal processor, no such group", &Written, (BOOLEAN)Suspended, STATUS_SUCCESS, STATUS_INVALID_PARAMETER,
-                  FALSE);
+            CheckPlaces((BOOLEAN)Suspended);
+            CheckJobPlaces("job without a limit", 0, 0, (BOOLEAN)Suspended);
+            CheckJobPlaces("job", 0x3, 0, (BOOLEAN)Suspended);
+            CheckJobPlaces("job in a limited job", 0, 0x5, (BOOLEAN)Suspended);
+            CheckJobPlaces("two limited jobs", 0x3, 0x6, (BOOLEAN)Suspended);
+            CheckJobMeanwhile((BOOLEAN)Suspended);
             Want(&ClientId, &TebAddress);
             Fails("insertion", &Written, (BOOLEAN)Suspended, STATUS_ACCESS_DENIED, STATUS_ACCESS_DENIED, TRUE);
         }
@@ -398,5 +317,6 @@ main(void)
         Want(Page, Page);
         Fails("all three", Page, (BOOLEAN)Suspended, STATUS_SUCCESS, STATUS_ACCESS_VIOLATION, TRUE);
     }
+    CheckListLength();
     return HOST_CHECK_DONE();
 }
