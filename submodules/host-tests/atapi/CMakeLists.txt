@@ -13,6 +13,7 @@ set(ATAPI_SOURCE ${LIBERNT_HOST_SOURCE_ROOT}/drivers/storage/ide/atapi)
 host_c_test(NAME atapi.port_state SOURCE t_port_state.c COMPONENT atapi
     SOURCES ${ATAPI_SOURCE}/portstate.c ${ATAPI_SOURCE}/portqueue.c ${ATAPI_SOURCE}/devqueue.c ${ATAPI_SOURCE}/reqsend.c
         ${ATAPI_SOURCE}/reqcomplete.c ${ATAPI_SOURCE}/scsi.c ${ATAPI_SOURCE}/dev_error.c ${ATAPI_SOURCE}/dev_power.c ${ATAPI_SOURCE}/fdo.c
+        ${ATAPI_SOURCE}/enum.c ${ATAPI_SOURCE}/pdo.c ${ATAPI_SOURCE}/dev_timings.c
     LIBS pthread)
 
 host_extract(${CMAKE_CURRENT_BINARY_DIR}/scsi_sense.h SOURCE ${REACTOS_HOST_SOURCE_ROOT}/drivers/storage/ide/atapi/scsi.c
