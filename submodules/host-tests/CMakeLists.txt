@@ -102,6 +102,7 @@ option(HOST_TEST_IEXPLORE "Build native web browser helper tests" ON)
 option(HOST_TEST_EXPLORER "Run native shell taskbar tests" ON)
 option(HOST_TEST_DISKMGMT "Build native Disk Management theme tests" ON)
 option(HOST_TEST_GDIPLUS "Build native GDI+ tests" ON)
+option(HOST_TEST_KEYBOARD "Build native keyboard layout tests" ON)
 option(HOST_TEST_CDD "Build native display driver tests" ON)
 option(HOST_TEST_NTFS "Run native NTFS metadata and paging tests" ON)
 option(HOST_TEST_EXT4 "Build native ext4 driver core tests" ON)
@@ -204,6 +205,10 @@ endif()
 
 if(BUILD_TESTING AND HOST_TEST_GDIPLUS)
     add_subdirectory(gdiplus)
+endif()
+
+if(BUILD_TESTING AND HOST_TEST_KEYBOARD)
+    add_subdirectory(keyboard)
 endif()
 
 if(BUILD_TESTING AND HOST_TEST_SHELL32)
