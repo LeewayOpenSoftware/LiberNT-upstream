@@ -99,6 +99,7 @@ option(HOST_TEST_DNSAPI "Build native DNS API tests" ON)
 option(HOST_TEST_LNTWEB "Build native web view page script tests" ON)
 option(HOST_TEST_IEXPLORE "Build native web browser helper tests" ON)
 option(HOST_TEST_EXPLORER "Run native shell taskbar tests" ON)
+option(HOST_TEST_EXPLORERFRAME "Build native explorer frame tests" ON)
 option(HOST_TEST_DISKMGMT "Build native Disk Management theme tests" ON)
 option(HOST_TEST_GDIPLUS "Build native GDI+ tests" ON)
 option(HOST_TEST_CDD "Build native display driver tests" ON)
@@ -199,6 +200,10 @@ endif()
 
 if(BUILD_TESTING AND HOST_TEST_EXPLORER)
     add_subdirectory(explorer)
+endif()
+
+if(BUILD_TESTING AND HOST_TEST_EXPLORERFRAME)
+    add_subdirectory(explorerframe)
 endif()
 
 if(BUILD_TESTING AND HOST_TEST_GDIPLUS)
