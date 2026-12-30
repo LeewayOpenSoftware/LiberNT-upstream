@@ -49,6 +49,7 @@ option(HOST_TEST_GETMAC "Build native getmac tests" ON)
 option(HOST_TEST_JSCRIPT "Build native JScript engine tests" ON)
 option(HOST_TEST_MCIAVI32 "Build native video player tests" ON)
 option(HOST_TEST_MCICDA "Build native CD audio driver tests" ON)
+option(HOST_TEST_MCIWAVE "Build native wave player tests" ON)
 option(HOST_TEST_POWERSHELL "Build native Windows PowerShell launcher tests" ON)
 option(HOST_TEST_WSHTCPIP "Build native TCP/IP Winsock helper tests" ON)
 option(HOST_TEST_NSI "Build native network store interface tests" ON)
@@ -644,6 +645,10 @@ endif()
 
 if(BUILD_TESTING AND HOST_TEST_MCICDA)
     add_subdirectory(mcicda)
+endif()
+
+if(BUILD_TESTING AND HOST_TEST_MCIWAVE)
+    add_subdirectory(mciwave)
 endif()
 
 endif()
