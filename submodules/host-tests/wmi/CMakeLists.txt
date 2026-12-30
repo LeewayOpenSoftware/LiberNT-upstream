@@ -30,3 +30,5 @@ if(WMI_CAPTURE_PYTHON3)
     add_test(NAME wmi.periodic_capture_lifetime COMMAND wmi_periodic_capture_lifetime)
     set_tests_properties(wmi.periodic_capture_lifetime PROPERTIES TIMEOUT 30)
 endif()
+
+host_c_test(NAME wmi.etw_control_level SOURCE t_etw_control_level.c COMPONENT ntoskrnl)
