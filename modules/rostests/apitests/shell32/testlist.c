@@ -28,6 +28,7 @@ extern void func_CIDLData(void);
 extern void func_CMyComputer(void);
 extern void func_DriveDesktopShortcut(void);
 extern void func_DesktopThisPCFind(void);
+extern void func_ClassRegistryLimits(void);
 extern void func_CommandLineToArgvW(void);
 extern void func_ControlPanelItem(void);
 extern void func_CShellDesktop(void);
@@ -227,6 +228,7 @@ const struct test winetest_testlist[] =
     { "CMyComputer", func_CMyComputer },
     { "DriveDesktopShortcut", func_DriveDesktopShortcut },
     { "DesktopThisPCFind", func_DesktopThisPCFind },
+    { "ClassRegistryLimits", func_ClassRegistryLimits },
     { "CommandLineToArgvW", func_CommandLineToArgvW },
     { "ControlPanelItem", func_ControlPanelItem },
     { "CShellDesktop", func_CShellDesktop },
