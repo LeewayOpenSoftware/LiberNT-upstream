@@ -12,3 +12,8 @@ target_link_options(winmm_devmap PRIVATE -fsanitize=address,undefined)
 
 add_test(NAME winmm.devmap COMMAND winmm_devmap)
 set_tests_properties(winmm.devmap PROPERTIES TIMEOUT 20)
+
+host_c_test(NAME winmm.sound_format SOURCE t_sound_format.c
+            DEFINES __WINESRC__ WINE_NO_TRACE_MSGS WINE_NO_DEBUG_MSGS _WINSOCK2API_ _WINSOCKAPI_
+            INCLUDES ${LIBERNT_HOST_SOURCE_ROOT}/dll/win32/winmm ${LIBERNT_HOST_SOURCE_ROOT}/sdk/include/wine
+            OPTIONS -ffunction-sections -fdata-sections LIBS -Wl,--gc-sections)
