@@ -42,3 +42,6 @@ host_c_test(NAME lxcore.key_namespace SOURCE t_key_namespace.c INCLUDES "${lxcor
     SOURCES ${lxcore_dir}/process.c ${lxcore_dir}/cred.c ${lxcore_dir}/file.c)
 host_c_test(NAME lxcore.unix_bind SOURCE t_unix_bind.c INCLUDES "${lxcore_dir}/amd64" DEFINES ${lxcore_defines}
     SOURCES ${lxcore_dir}/process.c ${lxcore_dir}/cred.c ${lxcore_dir}/ns.c ${lxcore_dir}/file.c ${lxcore_dir}/poll.c LIBS pthread)
+host_c_test(NAME lxcore.unix_receive SOURCE t_unix_receive.c INCLUDES "${lxcore_dir}/amd64" DEFINES ${lxcore_defines}
+    OPTIONS -fsanitize=address -fno-omit-frame-pointer -ftrivial-auto-var-init=pattern LIBS -fsanitize=address pthread
+    SOURCES ${lxcore_dir}/process.c ${lxcore_dir}/cred.c ${lxcore_dir}/ns.c ${lxcore_dir}/file.c ${lxcore_dir}/poll.c)
