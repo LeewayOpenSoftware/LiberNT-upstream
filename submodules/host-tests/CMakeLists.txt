@@ -49,6 +49,7 @@ option(HOST_TEST_GETMAC "Build native getmac tests" ON)
 option(HOST_TEST_JSCRIPT "Build native JScript engine tests" ON)
 option(HOST_TEST_MSADP32 "Build native MS ADPCM codec tests" ON)
 option(HOST_TEST_L3CODECA "Build native MP3 codec tests" ON)
+option(HOST_TEST_MSACM32 "Build native audio compression manager tests" ON)
 option(HOST_TEST_POWERSHELL "Build native Windows PowerShell launcher tests" ON)
 option(HOST_TEST_WSHTCPIP "Build native TCP/IP Winsock helper tests" ON)
 option(HOST_TEST_NSI "Build native network store interface tests" ON)
@@ -644,6 +645,10 @@ endif()
 
 if(BUILD_TESTING AND HOST_TEST_L3CODECA)
     add_subdirectory(l3codeca)
+endif()
+
+if(BUILD_TESTING AND HOST_TEST_MSACM32)
+    add_subdirectory(msacm32)
 endif()
 
 endif()
