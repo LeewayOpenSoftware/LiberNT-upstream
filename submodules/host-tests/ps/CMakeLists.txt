@@ -10,3 +10,8 @@ host_extract("${CMAKE_CURRENT_BINARY_DIR}/thread_create.h" SOURCE "${LIBERNT_HOS
               NtCreateThreadEx)
 host_c_test(NAME ps.thread_target SOURCE t_thread_target.c COMPONENT ntoskrnl INCLUDES "${CMAKE_CURRENT_BINARY_DIR}"
     SOURCES "${CMAKE_CURRENT_BINARY_DIR}/thread_stack.h" "${CMAKE_CURRENT_BINARY_DIR}/thread_create.h")
+
+host_extract("${CMAKE_CURRENT_BINARY_DIR}/thread_outputs.h" SOURCE "${LIBERNT_HOST_SOURCE_ROOT}/ntos/ps/psthread.c"
+    FUNCTIONS PspUserThreadStartup PspReportThreadCreation PspStartTerminatedThread? PspCreateThread)
+host_c_test(NAME ps.thread_outputs SOURCE t_thread_outputs.c COMPONENT ntoskrnl INCLUDES "${CMAKE_CURRENT_BINARY_DIR}"
+    SOURCES "${CMAKE_CURRENT_BINARY_DIR}/thread_outputs.h")
