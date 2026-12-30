@@ -18,3 +18,4 @@ host_c_test(NAME btrfs.verify_flag SOURCE t_verify_flag.c COMPONENT btrfs
     INCLUDES ${CMAKE_CURRENT_BINARY_DIR})
 host_c_test(NAME btrfs.set_times_race SOURCE t_set_times_race.c COMPONENT btrfs)
 host_c_test(NAME btrfs.hard_link_data SOURCE t_hard_link_data.c COMPONENT btrfs)
+host_c_test(NAME btrfs.write_time SOURCE t_write_time.c COMPONENT btrfs)
