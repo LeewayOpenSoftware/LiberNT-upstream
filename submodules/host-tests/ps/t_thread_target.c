@@ -1,7 +1,8 @@
 /*
  * PROJECT:     LiberNT host-native tests
  * LICENSE:     GPL-2.0-or-later (https://spdx.org/licenses/GPL-2.0-or-later)
- * PURPOSE:     A thread is made in the process its caller may make threads in, and nothing is allocated in any other
+ * PURPOSE:     A thread is made in the process its caller may make threads in, with flags a caller may pass, and nothing is
+ *              allocated in any other
  * COPYRIGHT:   Copyright 2026 LiberNT
  */
 
@@ -50,6 +51,7 @@ static TEST_REGION Regions[8];
 static ULONG RegionCount, Lookups, SwapAfter, ProcessReferences, Threads;
 static PEPROCESS ThreadProcess, CpuAreaProcess;
 static NTSTATUS CreateStatus, CpuAreaStatus;
+static ULONG ThreadFlags;
 
 static TEST_HANDLE *
 FindHandle(HANDLE Value, KPROCESSOR_MODE Mode)
@@ -231,6 +233,7 @@ PspCreateThread(PHANDLE ThreadHandle, ACCESS_MASK DesiredAccess, POBJECT_ATTRIBU
     if (!NT_SUCCESS(CreateStatus))
         return CreateStatus;
     Threads++;
+    ThreadFlags = CreateFlags;
     ThreadProcess = TargetProcess;
     *ThreadHandle = THREAD_HANDLE;
     return STATUS_SUCCESS;
@@ -301,6 +304,48 @@ Refused(HANDLE Process, SIZE_T Reserve, NTSTATUS Expected)
     HOST_CHECK_MSG(Status == Expected, "handle %p with a reserve of %#zx gives %#x, not %#x", Process, (size_t)Reserve,
                    (unsigned)Status, (unsigned)Expected);
     HOST_CHECK_MSG(RegionCount == 0, "handle %p has %u stacks made before it is refused", Process, (unsigned)RegionCount);
+}
+
+static void
+CheckFlags(void)
+{
+    static const ULONG Valid[] = { 0x01, 0x02, 0x04, 0x10, 0x20, 0x40, 0x77 };
+    static const ULONG Invalid[] = { 0x80, 0x81, 0xFF, 0x100, 0x10000, 0x80000000, 0xFFFFFF80, 0xFFFFFFFF };
+    HANDLE Handle;
+    NTSTATUS Status;
+    ULONG i, Mode;
+
+    for (Mode = KernelMode; Mode <= UserMode; Mode++)
+    {
+        HostPreviousMode = (KPROCESSOR_MODE)Mode;
+        for (i = 0; i < RTL_NUMBER_OF(Valid); i++)
+        {
+            Reset(PROCESS_CREATE_THREAD);
+            Handle = NULL;
+            Status = NtCreateThreadEx(&Handle, THREAD_ALL_ACCESS, NULL, USER_HANDLE, (PVOID)(ULONG_PTR)0x401000, NULL,
+                                      Valid[i], 0, 0, 0, NULL);
+            HOST_CHECK_MSG(Status == STATUS_SUCCESS && Handle == THREAD_HANDLE && Threads == 1 && ThreadFlags == Valid[i],
+                           "mode %u, flags %#x: %#x, flags %#x reach the thread", (unsigned)Mode, (unsigned)Valid[i],
+                           (unsigned)Status, (unsigned)ThreadFlags);
+        }
+        for (i = 0; i < RTL_NUMBER_OF(Invalid); i++)
+        {
+            Reset(PROCESS_CREATE_THREAD);
+            Handle = NULL;
+            Status = NtCreateThreadEx(&Handle, THREAD_ALL_ACCESS, NULL, USER_HANDLE, (PVOID)(ULONG_PTR)0x401000, NULL,
+                                      Invalid[i], 0, 0, 0, NULL);
+            HOST_CHECK_MSG(Status == STATUS_INVALID_PARAMETER_7, "mode %u, flags %#x: %#x", (unsigned)Mode,
+                           (unsigned)Invalid[i], (unsigned)Status);
+            HOST_CHECK_MSG(Handle == NULL && Threads == 0 && RegionCount == 0 && Lookups == 0,
+                           "mode %u, flags %#x: %u threads, %u stacks", (unsigned)Mode, (unsigned)Invalid[i],
+                           (unsigned)Threads, (unsigned)RegionCount);
+        }
+    }
+
+    HostPreviousMode = UserMode;
+    Reset(PROCESS_QUERY_LIMITED_INFORMATION);
+    HOST_CHECK(NtCreateThreadEx((PHANDLE)1, THREAD_ALL_ACCESS, NULL, NULL, NULL, NULL, 0x80, 0, 0, 0, NULL) ==
+               STATUS_INVALID_PARAMETER_7);
 }
 
 int
@@ -379,5 +424,6 @@ main(void)
                        "32-bit state, handle changed after %u lookups: %u and %u stacks, thread made: %u", (unsigned)Swap,
                        (unsigned)LiveRegions(&First), (unsigned)LiveRegions(&Second), (unsigned)Threads);
     }
+    CheckFlags();
     return HOST_CHECK_DONE();
 }
