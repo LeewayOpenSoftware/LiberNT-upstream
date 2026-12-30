@@ -41,6 +41,7 @@ option(HOST_TEST_IOMGR "Build native I/O manager tests" ON)
 option(HOST_TEST_CMFLUSHER "Build native registry lazy flusher tests" ON)
 option(HOST_TEST_CONFIG "Build native configuration manager tests" ON)
 option(HOST_TEST_NTDLL "Build native NT loader and runtime tests" ON)
+option(HOST_TEST_KERNELBASE "Build native kernelbase tests" ON)
 option(HOST_TEST_RTL "Build native kernel runtime library tests" ON)
 option(HOST_TEST_FSRTL "Build native file system runtime library tests" ON)
 option(HOST_TEST_FTP "Build native FTP client tests" ON)
@@ -616,6 +617,10 @@ endif()
 
 if(BUILD_TESTING AND HOST_TEST_MM_STACK)
     add_subdirectory(mm/stackreserve)
+endif()
+
+if(BUILD_TESTING AND HOST_TEST_KERNELBASE)
+    add_subdirectory(kernelbase)
 endif()
 
 if(BUILD_TESTING AND HOST_TEST_NTDLL)

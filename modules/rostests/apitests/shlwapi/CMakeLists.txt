@@ -25,6 +25,8 @@ list(APPEND SOURCE
     StrCmpNCW.c
     PathFileExistsDefExtAndAttributesW.c
     PathIsPrefixW.c
+    PathCchRules.c
+    PathCombineNames.c
     PathFindOnPath.c
     PathGetDriveNumberA.c
     PathGetDriveNumberW.c
