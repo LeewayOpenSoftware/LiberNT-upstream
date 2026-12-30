@@ -31,3 +31,17 @@ host_extract("${CMAKE_CURRENT_BINARY_DIR}/interop_mount.h" SOURCE "${lxcore_dir}
 host_c_test(NAME lxcore.interop SOURCE t_interop.c INCLUDES "${CMAKE_CURRENT_BINARY_DIR}" "${lxcore_dir}/amd64"
     SOURCES "${CMAKE_CURRENT_BINARY_DIR}/interop_owner.h" "${CMAKE_CURRENT_BINARY_DIR}/interop_mount.h"
             "${CMAKE_CURRENT_BINARY_DIR}/interop_env.h")
+
+host_extract("${CMAKE_CURRENT_BINARY_DIR}/lock_order_ns.h" SOURCE "${lxcore_dir}/ns.c"
+    FUNCTIONS LxPidNsAt LxPidNsContains LxPidNrIn LxPidNsMatch LxGlobalToNrIn LxGlobalToNr)
+host_extract("${CMAKE_CURRENT_BINARY_DIR}/lock_order_process.h" SOURCE "${lxcore_dir}/process.c" FUNCTIONS LxProcessLookup)
+host_extract("${CMAKE_CURRENT_BINARY_DIR}/lock_order_procfs.h" SOURCE "${lxcore_dir}/procfs.c"
+    BLOCKS "typedef struct _LX_TEXT" "} LX_TEXT" "typedef enum _LX_SYNTH_ID" "} LX_SYNTH_ID" "typedef struct _LX_SYNTH" "} LX_SYNTH"
+    FUNCTIONS LxProcPidNs LxTextAppend LxTextPrintf LxGenTaskChildren)
+host_extract("${CMAKE_CURRENT_BINARY_DIR}/lock_order_ptrace.h" SOURCE "${lxcore_dir}/ptrace.c"
+    BLOCKS "#define LX_PTW_DEAD" "#define LX_PTW_DEAD"
+    FUNCTIONS LxPtraceReference LxPtraceDereference LxPtraceLinkLocked LxPtraceThreadListed LxPtraceAttach LxPtraceSetMessage
+              LxPtraceWaitFind)
+host_c_test(NAME lxcore.lock_order SOURCE t_lock_order.c INCLUDES "${CMAKE_CURRENT_BINARY_DIR}" "${lxcore_dir}/amd64"
+    SOURCES "${CMAKE_CURRENT_BINARY_DIR}/lock_order_ns.h" "${CMAKE_CURRENT_BINARY_DIR}/lock_order_process.h"
+            "${CMAKE_CURRENT_BINARY_DIR}/lock_order_procfs.h" "${CMAKE_CURRENT_BINARY_DIR}/lock_order_ptrace.h")
