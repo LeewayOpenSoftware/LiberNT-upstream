@@ -8,12 +8,14 @@
 #define STANDALONE
 #include <apitest.h>
 
+extern void func_AviFrameTime(void);
 extern void func_DecoderFrameSize(void);
 extern void func_FilterGraphPosition(void);
 extern void func_MpegAudioChannels(void);
 
 const struct test winetest_testlist[] =
 {
+    { "AviFrameTime", func_AviFrameTime },
     { "DecoderFrameSize", func_DecoderFrameSize },
     { "FilterGraphPosition", func_FilterGraphPosition },
     { "MpegAudioChannels", func_MpegAudioChannels },
