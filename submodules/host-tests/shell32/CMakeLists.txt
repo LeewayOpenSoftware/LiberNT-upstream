@@ -39,3 +39,8 @@ host_c_test(NAME shell32.desktop_icon_places SOURCE t_desktop_icon_places.cpp
     INCLUDES ${CMAKE_CURRENT_BINARY_DIR} ${LIBERNT_HOST_SOURCE_ROOT}/submodules/host-tests/explorer/include
              ${LIBERNT_HOST_SOURCE_ROOT}/sdk/lib/atl
     DEFINES _ATL_NO_EXCEPTIONS UNICODE _UNICODE __u_char_defined _SYS_SELECT_H __timeval_defined)
+
+host_c_test(NAME shell32.class_creation SOURCE t_class_creation.c SOURCES ../shelllink/guids.c
+    INCLUDES ${LIBERNT_HOST_SOURCE_ROOT}/dll/win32/shell32 ${LIBERNT_HOST_SOURCE_ROOT}/dll/win32/shell32/wine
+             ${LIBERNT_HOST_SOURCE_ROOT}/sdk/include/wine
+    DEFINES _WINSOCKAPI_ _WINSOCK2API_ UNICODE _UNICODE)
