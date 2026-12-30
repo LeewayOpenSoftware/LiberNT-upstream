@@ -5,3 +5,5 @@
 
 host_c_test(NAME msafd.async_select SOURCE async-select.c COMPONENT msafd)
 host_c_test(NAME msafd.connect_error SOURCE connect-error.c COMPONENT msafd)
+host_c_test(NAME msafd.select SOURCE select.c COMPONENT msafd
+            OPTIONS -fsanitize=address -fno-omit-frame-pointer LIBS -fsanitize=address)
