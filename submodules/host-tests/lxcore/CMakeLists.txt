@@ -45,3 +45,9 @@ host_extract("${CMAKE_CURRENT_BINARY_DIR}/lock_order_ptrace.h" SOURCE "${lxcore_
 host_c_test(NAME lxcore.lock_order SOURCE t_lock_order.c INCLUDES "${CMAKE_CURRENT_BINARY_DIR}" "${lxcore_dir}/amd64"
     SOURCES "${CMAKE_CURRENT_BINARY_DIR}/lock_order_ns.h" "${CMAKE_CURRENT_BINARY_DIR}/lock_order_process.h"
             "${CMAKE_CURRENT_BINARY_DIR}/lock_order_procfs.h" "${CMAKE_CURRENT_BINARY_DIR}/lock_order_ptrace.h")
+
+host_extract("${CMAKE_CURRENT_BINARY_DIR}/lookup_walk.h" SOURCE "${lxcore_dir}/vfs.c"
+    BLOCKS "#define LX_MAGIC_BPF" "#define LX_MAGIC_BPF"
+    FUNCTIONS LxPathNormalize LxPathJoin LxLookupWalk)
+host_c_test(NAME lxcore.lookup SOURCE t_lookup.c INCLUDES "${CMAKE_CURRENT_BINARY_DIR}" "${lxcore_dir}/amd64"
+    SOURCES "${CMAKE_CURRENT_BINARY_DIR}/lookup_walk.h")
