@@ -47,6 +47,7 @@ option(HOST_TEST_FTP "Build native FTP client tests" ON)
 option(HOST_TEST_ITSS "Build native help file reader tests" ON)
 option(HOST_TEST_GETMAC "Build native getmac tests" ON)
 option(HOST_TEST_JSCRIPT "Build native JScript engine tests" ON)
+option(HOST_TEST_MSRLE32 "Build native run length video codec tests" ON)
 option(HOST_TEST_POWERSHELL "Build native Windows PowerShell launcher tests" ON)
 option(HOST_TEST_WSHTCPIP "Build native TCP/IP Winsock helper tests" ON)
 option(HOST_TEST_NSI "Build native network store interface tests" ON)
@@ -636,6 +637,10 @@ endif()
 
 if(BUILD_TESTING AND HOST_TEST_JSCRIPT)
     add_subdirectory(jscript)
+endif()
+
+if(BUILD_TESTING AND HOST_TEST_MSRLE32)
+    add_subdirectory(msrle32)
 endif()
 
 if(BUILD_TESTING)
