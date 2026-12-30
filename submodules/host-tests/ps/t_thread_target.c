@@ -189,12 +189,6 @@ PspCaptureAttributes(PPS_ATTRIBUTE_LIST List, KPROCESSOR_MODE Mode, PPSP_CREATE_
     return STATUS_SUCCESS;
 }
 
-NTSTATUS NTAPI
-PspApplyThreadAttributes(PETHREAD Object, PPSP_CREATE_ATTRIBUTES Attributes)
-{
-    return STATUS_SUCCESS;
-}
-
 VOID NTAPI
 PsArchInitializeUserThreadContext(PCONTEXT Context, PVOID ThreadStart, PVOID StartRoutine, PVOID Argument, PVOID StackBase)
 {
@@ -218,7 +212,7 @@ NTSTATUS NTAPI
 PspCreateThread(PHANDLE ThreadHandle, ACCESS_MASK DesiredAccess, POBJECT_ATTRIBUTES ObjectAttributes, HANDLE ProcessHandle,
                 PEPROCESS TargetProcess, PCLIENT_ID ClientId, PCONTEXT ThreadContext, PINITIAL_TEB InitialTeb,
                 PINITIAL_TEB Wow64InitialTeb, ULONG CreateFlags, PKSTART_ROUTINE StartRoutine, PVOID StartContext,
-                PVOID Win32StartAddress, PCPSP_PROCESS_SOURCE ProcessSource)
+                PVOID Win32StartAddress, PCPSP_PROCESS_SOURCE ProcessSource, const PSP_CREATE_ATTRIBUTES *Attributes)
 {
     NTSTATUS Status;
 

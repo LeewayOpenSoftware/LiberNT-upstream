@@ -137,9 +137,15 @@ PspCaptureAttributes(
 
 NTSTATUS
 NTAPI
+PspCheckThreadAttributes(
+    _In_ PEPROCESS Process,
+    _In_ const PSP_CREATE_ATTRIBUTES *Attributes);
+
+VOID
+NTAPI
 PspApplyThreadAttributes(
     _In_ PETHREAD Thread,
-    _In_ PPSP_CREATE_ATTRIBUTES Attributes);
+    _In_ const PSP_CREATE_ATTRIBUTES *Attributes);
 
 /* The identifier table: one table, both kinds of object */
 

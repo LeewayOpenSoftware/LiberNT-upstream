@@ -236,7 +236,6 @@ PspStartTerminatedThread(
     _In_ PETHREAD Thread)
 {
     PspSetCrossThreadFlag(Thread, CT_TERMINATED_BIT);
-    KeStartThread(&Thread->Tcb);
     KeForceResumeThread(&Thread->Tcb);
     KeReadyThread(&Thread->Tcb);
 }
@@ -261,7 +260,8 @@ PspCreateThread(
     _In_opt_ PKSTART_ROUTINE StartRoutine,
     _In_opt_ PVOID StartContext,
     _In_opt_ PVOID Win32StartAddress,
-    _In_opt_ PCPSP_PROCESS_SOURCE ProcessSource)
+    _In_opt_ PCPSP_PROCESS_SOURCE ProcessSource,
+    _In_opt_ const PSP_CREATE_ATTRIBUTES *Attributes)
 {
     /* A thread given a routine is the kernel's own, whoever the calling thread last served */
     KPROCESSOR_MODE PreviousMode = (StartRoutine != NULL) ? KernelMode
@@ -297,6 +297,16 @@ PspCreateThread(
                                            (PVOID*)&Process,
                                            NULL);
         if (!NT_SUCCESS(Status)) return Status;
+    }
+
+    if (Attributes != NULL)
+    {
+        Status = PspCheckThreadAttributes(Process, Attributes);
+        if (!NT_SUCCESS(Status))
+        {
+            ObDereferenceObject(Process);
+            return Status;
+        }
     }
 
     Status = ObCreateObject(PreviousMode,
@@ -428,6 +438,9 @@ PspCreateThread(
         return Status;
     }
 
+    KeStartThread(&Thread->Tcb);
+    if (Attributes != NULL) PspApplyThreadAttributes(Thread, Attributes);
+
     /*
      * A thread the caller wants suspended is suspended before it can run, so
      * it never executes an instruction the caller did not allow.
@@ -475,14 +488,33 @@ PspCreateThread(
     {
         /* The process is told to end before its thread starts, so the thread runs only its own termination */
         ObCloseHandle(Handle, KernelMode);
-        KeStartThread(&Thread->Tcb);
         PspTerminateProcess(Process, Status);
         KeReadyThread(&Thread->Tcb);
         ObDereferenceObject(Process);
         return Status;
     }
 
-    if (ClientId != NULL)
+    if (Attributes != NULL && Attributes->TebAddress != NULL)
+    {
+        if (PreviousMode != KernelMode)
+        {
+            _SEH2_TRY
+            {
+                *Attributes->TebAddress = Teb;
+            }
+            _SEH2_EXCEPT(EXCEPTION_EXECUTE_HANDLER)
+            {
+                Status = _SEH2_GetExceptionCode();
+            }
+            _SEH2_END;
+        }
+        else
+        {
+            *Attributes->TebAddress = Teb;
+        }
+    }
+
+    if (NT_SUCCESS(Status) && ClientId != NULL)
     {
         if (PreviousMode != KernelMode)
         {
@@ -531,7 +563,6 @@ PspCreateThread(
     }
 
     /* From here the thread runs, so nothing of it may be touched again */
-    KeStartThread(&Thread->Tcb);
     KeReadyThread(&Thread->Tcb);
 
     ObDereferenceObject(Process);
@@ -571,6 +602,7 @@ PsCreateSystemThread(
                            0,
                            StartRoutine,
                            StartContext,
+                           NULL,
                            NULL,
                            NULL);
 }
@@ -629,6 +661,7 @@ PsCreateSystemThreadEx(
                              THREAD_CREATE_FLAGS_CREATE_SUSPENDED,
                              StartRoutine,
                              StartContext,
+                             NULL,
                              NULL,
                              NULL);
     if (!NT_SUCCESS(Status))
@@ -754,6 +787,7 @@ PspCreateWow64ThreadFromContext(
                                  NULL,
                                  NULL,
                                  NULL,
+                                 NULL,
                                  NULL);
     }
 
@@ -851,6 +885,7 @@ NtCreateThread(
                            NULL,
                            NULL,
                            PsArchGetUserThreadStartRoutine(&SafeContext),
+                           NULL,
                            NULL);
 }
 
@@ -908,7 +943,7 @@ PspCreateThreadOnNewStack(
     _In_opt_ POBJECT_ATTRIBUTES ObjectAttributes,
     _In_ PEPROCESS Process,
     _In_ HANDLE TargetHandle,
-    _Out_opt_ PCLIENT_ID ClientId,
+    _In_ const PSP_CREATE_ATTRIBUTES *Attributes,
     _In_ PVOID StartRoutine,
     _In_opt_ PVOID Argument,
     _In_ ULONG CreateFlags,
@@ -963,7 +998,7 @@ PspCreateThreadOnNewStack(
                              ObjectAttributes,
                              NULL,
                              Process,
-                             ClientId,
+                             Attributes->ClientId,
                              &Context,
                              &InitialTeb,
                              Wow64Thread ? &Wow64InitialTeb : NULL,
@@ -971,7 +1006,8 @@ PspCreateThreadOnNewStack(
                              NULL,
                              NULL,
                              StartRoutine,
-                             NULL);
+                             NULL,
+                             Attributes);
     if (!NT_SUCCESS(Status))
     {
         SIZE_T Size = 0;
@@ -1012,9 +1048,7 @@ NtCreateThreadEx(
     KPROCESSOR_MODE PreviousMode = ExGetPreviousMode();
     PSP_CREATE_ATTRIBUTES Attributes;
     HANDLE TargetHandle;
-    HANDLE Handle = NULL;
     PEPROCESS Process;
-    PETHREAD Thread;
     NTSTATUS Status;
 
     PAGED_CODE();
@@ -1040,12 +1074,12 @@ NtCreateThreadEx(
     Status = PspOpenThreadTarget(ProcessHandle, PreviousMode, &Process, &TargetHandle);
     if (!NT_SUCCESS(Status)) return Status;
 
-    Status = PspCreateThreadOnNewStack(&Handle,
+    Status = PspCreateThreadOnNewStack(ThreadHandle,
                                        DesiredAccess,
                                        ObjectAttributes,
                                        Process,
                                        TargetHandle,
-                                       Attributes.ClientId,
+                                       &Attributes,
                                        StartRoutine,
                                        Argument,
                                        CreateFlags,
@@ -1054,70 +1088,6 @@ NtCreateThreadEx(
                                        StackSize);
     ObCloseHandle(TargetHandle, KernelMode);
     ObDereferenceObject(Process);
-    if (!NT_SUCCESS(Status)) return Status;
-
-    /*
-     * Where the thread runs, and where its own block landed, are settled
-     * once the thread exists: a suspended thread has not moved yet, and one
-     * that is already running simply picks the change up.
-     */
-    Status = ObReferenceObjectByHandle(Handle,
-                                       0,
-                                       PsThreadType,
-                                       KernelMode,
-                                       (PVOID*)&Thread,
-                                       NULL);
-    if (NT_SUCCESS(Status))
-    {
-        PVOID Teb = Thread->Tcb.Teb;
-
-        Status = PspApplyThreadAttributes(Thread, &Attributes);
-        ObDereferenceObject(Thread);
-
-        if (NT_SUCCESS(Status) && Attributes.TebAddress != NULL)
-        {
-            if (PreviousMode != KernelMode)
-            {
-                _SEH2_TRY
-                {
-                    *Attributes.TebAddress = Teb;
-                }
-                _SEH2_EXCEPT(EXCEPTION_EXECUTE_HANDLER)
-                {
-                    Status = _SEH2_GetExceptionCode();
-                }
-                _SEH2_END;
-            }
-            else
-            {
-                *Attributes.TebAddress = Teb;
-            }
-        }
-    }
-
-    if (!NT_SUCCESS(Status))
-    {
-        ZwClose(Handle);
-        return Status;
-    }
-
-    if (PreviousMode != KernelMode)
-    {
-        _SEH2_TRY
-        {
-            *ThreadHandle = Handle;
-        }
-        _SEH2_EXCEPT(EXCEPTION_EXECUTE_HANDLER)
-        {
-            Status = _SEH2_GetExceptionCode();
-        }
-        _SEH2_END;
-    }
-    else
-    {
-        *ThreadHandle = Handle;
-    }
-
     return Status;
 }
 
