@@ -5,189 +5,18 @@
  * COPYRIGHT:   Copyright 2026 LiberNT
  */
 
-#define INITGUID
-#include "precomp.h"
-#include <ndk/exfuncs.h>
-#include <hostcheck.h>
-#include <sys/wait.h>
-#include <unistd.h>
+#include "networkworld.h"
 
-#define NETWORK_KEY L"SYSTEM\\CurrentControlSet\\Control\\Network\\"
-#define ADAPTER_KEY L"SYSTEM\\CurrentControlSet\\Control\\Class\\"
-#define TRANSPORT L"{4D36E975-E325-11CE-BFC1-08002BE10318}"
-#define CLIENT L"{4D36E973-E325-11CE-BFC1-08002BE10318}"
-#define SERVICE L"{4D36E974-E325-11CE-BFC1-08002BE10318}"
 #define ADAPTER_INSTANCE L"{00000000-0000-0000-0000-000000000001}"
-#define LOCK ((HANDLE)(ULONG_PTR)0x700)
-#define DEVICES ((HDEVINFO)(ULONG_PTR)0x800)
-#define ADAPTER ((HKEY)(ULONG_PTR)0x900)
-#define UNTOUCHED ((PVOID)(ULONG_PTR)0x1234)
 
-HRESULT WINAPI INetCfg_Constructor(IUnknown *Outer, REFIID InterfaceId, LPVOID *Object);
-
-typedef struct
-{
-    PCWSTR Class;
-    PCWSTR Instance;
-    WCHAR Id[300];
-} COMPONENT;
-
-static const PCWSTR ClassNames[] = { TRANSPORT, CLIENT, SERVICE };
-static COMPONENT Components[16];
 static ULONG ComponentCount, Installs;
 static PCWSTR InstallClass;
-static DWORD InstallError, LastError;
-static LONG Blocks;
-static BOOL Locked;
+static DWORD InstallError;
 
-DWORD WINAPI GetLastError(VOID) { return LastError; }
-VOID WINAPI SetLastError(DWORD Error) { LastError = Error; }
-int ros_dbg_log(enum __wine_debug_class Class, struct __wine_debug_channel *Channel, const char *File,
-                const char *Function, const int Line, const char *Format, ...) { return 0; }
-
-LPVOID WINAPI CoTaskMemAlloc(SIZE_T Size)
-{
-    Blocks++;
-    return malloc(Size);
-}
-
-VOID WINAPI CoTaskMemFree(LPVOID Block)
-{
-    Blocks -= Block != NULL;
-    free(Block);
-}
-
-HRESULT WINAPI StringFromCLSID(REFCLSID Id, LPOLESTR *Text)
-{
-    static const BYTE Order[] = { 3, 2, 1, 0, 5, 4, 7, 6, 8, 9, 10, 11, 12, 13, 14, 15 };
-    PWSTR Next = CoTaskMemAlloc(39 * sizeof(WCHAR));
-    ULONG Index;
-
-    *Text = Next;
-    *Next++ = L'{';
-    for (Index = 0; Index < ARRAYSIZE(Order); Index++)
-    {
-        if (Index == 4 || Index == 6 || Index == 8 || Index == 10)
-            *Next++ = L'-';
-        *Next++ = L"0123456789ABCDEF"[((const BYTE *)Id)[Order[Index]] >> 4];
-        *Next++ = L"0123456789ABCDEF"[((const BYTE *)Id)[Order[Index]] & 15];
-    }
-    *Next++ = L'}';
-    *Next = 0;
-    return S_OK;
-}
-
-/* The instances differ in their last digit only */
-HRESULT WINAPI CLSIDFromString(LPCOLESTR Text, LPCLSID Id)
-{
-    ZeroMemory(Id, sizeof(*Id));
-    Id->Data4[7] = (BYTE)Text[36];
-    return S_OK;
-}
-
-HANDLE WINAPI CreateMutexW(LPSECURITY_ATTRIBUTES Security, BOOL Owned, LPCWSTR Name) { return LOCK; }
-DWORD WINAPI WaitForSingleObject(HANDLE Handle, DWORD Time)
-{
-    HOST_CHECK(Handle == LOCK);
-    Locked = TRUE;
-    return WAIT_OBJECT_0;
-}
-BOOL WINAPI ReleaseMutex(HANDLE Handle)
-{
-    HOST_CHECK(Handle == LOCK);
-    Locked = FALSE;
-    return TRUE;
-}
-NTSTATUS NTAPI NtQueryMutant(HANDLE Handle, MUTANT_INFORMATION_CLASS Class, PVOID Information, ULONG Size, PULONG Returned)
-{
-    MUTANT_BASIC_INFORMATION *Basic = Information;
-
-    HOST_CHECK(Handle == LOCK && Class == MutantBasicInformation && Size == sizeof(*Basic));
-    Basic->CurrentCount = Locked ? 0 : 1;
-    Basic->OwnedByCaller = (BOOLEAN)Locked;
-    Basic->AbandonedState = FALSE;
-    return STATUS_SUCCESS;
-}
-
-LONG WINAPI RegCreateKeyExW(HKEY Root, LPCWSTR Path, DWORD Reserved, LPWSTR Class, DWORD Options, REGSAM Access,
-                            const LPSECURITY_ATTRIBUTES Security, PHKEY Key, LPDWORD Disposition) { return ERROR_ACCESS_DENIED; }
-LONG WINAPI RegCloseKey(HKEY Key) { return ERROR_SUCCESS; }
-
-/* The key of a class is its number, the key of a component is behind those */
-LONG WINAPI RegOpenKeyExW(HKEY Root, LPCWSTR Path, DWORD Options, REGSAM Access, PHKEY Key)
-{
-    ULONG Index;
-
-    if (Root == HKEY_LOCAL_MACHINE && !_wcsnicmp(Path, ADAPTER_KEY, wcslen(ADAPTER_KEY)))
-    {
-        *Key = ADAPTER;
-        return ERROR_SUCCESS;
-    }
-    for (Index = 0; Root == HKEY_LOCAL_MACHINE && Index < ARRAYSIZE(ClassNames); Index++)
-    {
-        if (!_wcsnicmp(Path, NETWORK_KEY, wcslen(NETWORK_KEY)) && !_wcsicmp(Path + wcslen(NETWORK_KEY), ClassNames[Index]))
-        {
-            *Key = (HKEY)(ULONG_PTR)(0x100 + Index);
-            return ERROR_SUCCESS;
-        }
-    }
-    for (Index = 0; Root != HKEY_LOCAL_MACHINE && Index < ComponentCount; Index++)
-    {
-        if (!_wcsicmp(Path, Components[Index].Instance))
-        {
-            *Key = (HKEY)(ULONG_PTR)(0x200 + Index);
-            return ERROR_SUCCESS;
-        }
-    }
-    return ERROR_FILE_NOT_FOUND;
-}
-
-LONG WINAPI RegEnumKeyExW(HKEY Key, DWORD Number, LPWSTR Name, LPDWORD Size, LPDWORD Reserved, LPWSTR Class, LPDWORD ClassSize,
-                          PFILETIME Time)
-{
-    ULONG Index;
-
-    for (Index = 0; Index < ComponentCount; Index++)
-    {
-        if (Components[Index].Class == ClassNames[(ULONG_PTR)Key - 0x100] && Number-- == 0)
-        {
-            wcscpy(Name, Components[Index].Instance);
-            return ERROR_SUCCESS;
-        }
-    }
-    return ERROR_NO_MORE_ITEMS;
-}
-
-LONG WINAPI RegQueryValueExW(HKEY Key, LPCWSTR Name, LPDWORD Reserved, LPDWORD Type, LPBYTE Data, LPDWORD Size)
-{
-    PCWSTR Text = NULL;
-
-    if (Key == ADAPTER)
-        Text = !_wcsicmp(Name, L"NetCfgInstanceId") ? ADAPTER_INSTANCE : !_wcsicmp(Name, L"ComponentId") ? L"lnt_card" : NULL;
-    else if (!_wcsicmp(Name, L"ComponentId"))
-        Text = Components[(ULONG_PTR)Key - 0x200].Id;
-    if (Type != NULL)
-        *Type = Text != NULL ? REG_SZ : REG_NONE;
-    /* A damaged component has no identifier */
-    if (Text == NULL || *Text == 0)
-        return ERROR_FILE_NOT_FOUND;
-    wcscpy((PWSTR)Data, Text);
-    return ERROR_SUCCESS;
-}
-
-LONG WINAPI RegSetValueExW(HKEY Key, LPCWSTR Name, DWORD Reserved, DWORD Type, const BYTE *Data, DWORD Size) { return ERROR_SUCCESS; }
-
-HDEVINFO WINAPI SetupDiGetClassDevsW(const GUID *Class, PCWSTR Enumerator, HWND Parent, DWORD Flags) { return DEVICES; }
-BOOL WINAPI SetupDiEnumDeviceInfo(HDEVINFO Devices, DWORD Index, PSP_DEVINFO_DATA Data) { return Index == 0; }
-BOOL WINAPI SetupDiDestroyDeviceInfoList(HDEVINFO Devices) { return TRUE; }
-BOOL WINAPI SetupDiGetDeviceRegistryPropertyW(HDEVINFO Devices, PSP_DEVINFO_DATA Data, DWORD Property, PDWORD Type, PBYTE Buffer,
-                                              DWORD Size, PDWORD Required)
-{
-    if (Property != SPDRP_DRIVER)
-        return FALSE;
-    wcscpy((PWSTR)Buffer, L"0000");
-    return TRUE;
-}
+BOOL WINAPI IsWindow(HWND Window) { return Window == WINDOW; }
+INT_PTR WINAPI PropertySheetW(LPCPROPSHEETHEADERW Header) { return -1; }
+HRESULT WINAPI CoCreateInstance(REFCLSID Class, LPUNKNOWN Outer, DWORD Context, REFIID Id, LPVOID *Object) { return REGDB_E_CLASSNOTREG; }
+HRESULT WINAPI IEnumNetCfgBindingPath_Constructor(IUnknown *Outer, REFIID Id, LPVOID *Object, DWORD Flags) { return E_NOTIMPL; }
 
 static VOID
 AddComponent(PCWSTR Class, PCWSTR Id)
@@ -199,19 +28,20 @@ AddComponent(PCWSTR Class, PCWSTR Id)
         L"{00000000-0000-0000-0000-00000000000E}", L"{00000000-0000-0000-0000-00000000000F}",
     };
 
+    WCHAR Path[200];
+
     HOST_CHECK(ComponentCount < ARRAYSIZE(Instances));
-    if (ComponentCount >= ARRAYSIZE(Instances))
-        return;
-    Components[ComponentCount].Class = Class;
-    Components[ComponentCount].Instance = Instances[ComponentCount];
-    wcscpy(Components[ComponentCount++].Id, Id);
+    wcscpy(Path, Class);
+    wcscat(Path, Instances[ComponentCount++ % ARRAYSIZE(Instances)]);
+    AddKey(Path);
+    if (*Id != 0)
+        AddText(Path, L"ComponentId", Id);
 }
 
 /* The INF file of a component, and not the caller, knows the class */
 BOOL
 InstallNetworkComponent(PCWSTR ComponentId)
 {
-    HOST_CHECK(Locked);
     Installs++;
     if (InstallClass != NULL)
         AddComponent(InstallClass, ComponentId);
@@ -238,7 +68,7 @@ Close(VOID)
     INetCfg_Uninitialize(Configuration);
     INetCfgLock_Release(Lock);
     HOST_CHECK(INetCfg_Release(Configuration) == 0);
-    HOST_CHECK_MSG(Blocks == 0, "%d blocks are left", Blocks);
+    CheckNothingLeft();
 }
 
 static INetCfgClassSetup *
@@ -248,14 +78,6 @@ GetSetup(const GUID *Class)
 
     HOST_CHECK(INetCfg_QueryNetCfgClass(Configuration, Class, &IID_INetCfgClassSetup, (PVOID *)&Setup) == S_OK);
     return Setup;
-}
-
-/* FIXME: inetcfgcomp_iface.c does not free it */
-static VOID
-CloseEnumerator(IEnumNetCfgComponent *Enumerator)
-{
-    HOST_CHECK(IEnumNetCfgComponent_Release(Enumerator) == 0);
-    Blocks--;
 }
 
 static VOID
@@ -277,6 +99,7 @@ Query(VOID)
         { &GUID_DEVCLASS_NETTRANS, &IID_INetCfgClass, S_OK },
         { &GUID_DEVCLASS_NETCLIENT, &IID_INetCfgClassSetup, S_OK },
         { &GUID_DEVCLASS_NETSERVICE, &IID_IUnknown, S_OK },
+        { &GUID_DEVCLASS_INFRARED, &IID_INetCfgClass, S_OK },
         { &GUID_DEVCLASS_NETTRANS, &IID_INetCfg, E_NOINTERFACE },
         { &GUID_DEVCLASS_DISKDRIVE, &IID_INetCfgClass, E_INVALIDARG },
         { NULL, &IID_INetCfgClass, E_POINTER },
@@ -339,7 +162,7 @@ Identity(VOID)
     IUnknown_Release(First);
     INetCfgClass_Release(Class);
     HOST_CHECK(INetCfgClassSetup_Release(Setup) == 0);
-    HOST_CHECK_MSG(Blocks == 0, "%d blocks are left", Blocks);
+    CheckNothingLeft();
 }
 
 static VOID
@@ -354,6 +177,7 @@ Find(VOID)
         { &GUID_DEVCLASS_NETCLIENT, L"lnt_client", S_OK },
         { &GUID_DEVCLASS_NETSERVICE, L"lnt_client", S_FALSE },
         { &GUID_DEVCLASS_NET, L"lnt_card", S_OK },
+        { &GUID_DEVCLASS_INFRARED, L"lnt_card", S_OK },
         { &GUID_DEVCLASS_NET, L"lnt_first", S_FALSE },
     };
     IEnumNetCfgComponent *Enumerator;
@@ -387,7 +211,7 @@ Find(VOID)
     for (Count = 0; IEnumNetCfgComponent_Next(Enumerator, 1, &Component, NULL) == S_OK; Count++)
         INetCfgComponent_Release(Component);
     HOST_CHECK(Count == 3);
-    CloseEnumerator(Enumerator);
+    HOST_CHECK(IEnumNetCfgComponent_Release(Enumerator) == 0);
     INetCfg_Uninitialize(Configuration);
     HOST_CHECK(INetCfgClass_FindComponent(Class, L"lnt_first", &Component) == NETCFG_E_NOT_INITIALIZED);
     HOST_CHECK(INetCfgClass_EnumComponents(Class, &Enumerator) == NETCFG_E_NOT_INITIALIZED);
@@ -500,7 +324,7 @@ Install(VOID)
     for (Count = 0; IEnumNetCfgComponent_Next(Enumerator, 1, &Component, NULL) == S_OK; Count++)
         INetCfgComponent_Release(Component);
     HOST_CHECK_MSG(Count == 3, "%u components", Count);
-    CloseEnumerator(Enumerator);
+    HOST_CHECK(IEnumNetCfgComponent_Release(Enumerator) == 0);
     HOST_CHECK(INetCfgClassSetup_Install(Setup, L"lnt_new", &User, 0, 0, NULL, NULL, NULL) == S_OK && Installs == 1);
 
     /* The component may be one of another class */
@@ -604,39 +428,29 @@ Missing(VOID)
     Close();
 }
 
-static const struct
-{
-    const char *Name;
-    VOID (*Run)(VOID);
-} Cases[] =
+static const WORLD_CASE Cases[] =
 {
     { "query", Query }, { "query before", QueryBefore }, { "identity", Identity }, { "find", Find }, { "arguments", Arguments },
     { "install", Install }, { "install fails", InstallFails }, { "not ready", NotReady }, { "missing", Missing },
 };
 
+static VOID
+Prepare(VOID)
+{
+    AddKey(CONTROL L"Network\\{4D36E973-E325-11CE-BFC1-08002BE10318}");
+    AddKey(CONTROL L"Network\\{4D36E974-E325-11CE-BFC1-08002BE10318}");
+    AddKey(CONTROL L"Network\\{4D36E975-E325-11CE-BFC1-08002BE10318}");
+    AddComponent(TRANSPORT, L"lnt_first");
+    AddComponent(CLIENT, L"lnt_client");
+    AddComponent(TRANSPORT, L"lnt_second");
+    AddText(CONTROL L"Class\\" DRIVER_CLASS L"0000", L"NetCfgInstanceId", ADAPTER_INSTANCE);
+    AddText(CONTROL L"Class\\" DRIVER_CLASS L"0000", L"ComponentId", L"lnt_card");
+    AddDevice(L"ROOT\\NET\\0000", DRIVER_CLASS L"0000", L"A card", L"");
+}
+
 int
 main(void)
 {
-    int Status;
-    pid_t Child;
-    ULONG Index;
-
-    for (Index = 0; Index < ARRAYSIZE(Cases); Index++)
-    {
-        fflush(NULL);
-        Child = fork();
-        if (Child == 0)
-        {
-            HostCheckFailures = 0;
-            AddComponent(TRANSPORT, L"lnt_first");
-            AddComponent(CLIENT, L"lnt_client");
-            AddComponent(TRANSPORT, L"lnt_second");
-            Cases[Index].Run();
-            fflush(NULL);
-            _exit(HostCheckFailures != 0);
-        }
-        HOST_CHECK(Child > 0 && waitpid(Child, &Status, 0) == Child);
-        HOST_CHECK_MSG(WIFEXITED(Status) && WEXITSTATUS(Status) == 0, "%s: status %x", Cases[Index].Name, Status);
-    }
+    RunCases(Cases, ARRAYSIZE(Cases), Prepare);
     return HOST_CHECK_DONE();
 }

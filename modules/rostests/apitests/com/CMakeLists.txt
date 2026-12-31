@@ -11,6 +11,7 @@ list(APPEND SOURCE
     netcfgx.c
     netshell.c
     NetworkClass.c
+    NetworkConfiguration.c
     ole32.c
     prnfldr.c
     shdocvw.c

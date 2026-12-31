@@ -7,15 +7,8 @@
 
 #include "precomp.h"
 
-#define NTOS_MODE_USER
-#include <ndk/exfuncs.h>
-
 /* An INF file has no room for a longer identifier */
 #define MAX_COMPONENT_ID 200
-
-/* netcfg_iface.c */
-HRESULT EnumerateNetworkComponent(const GUID *ClassGuid, NetCfgComponentItem **Items);
-VOID FreeComponentItem(NetCfgComponentItem *Item);
 
 typedef struct
 {
@@ -23,8 +16,7 @@ typedef struct
     INetCfgClassSetup Setup;
     LONG References;
     GUID ClassGuid;
-    INetCfgImpl *Configuration;
-    NetCfgComponentItem **Members;
+    CONFIGURATION *Configuration;
 } COMPONENT_CLASS;
 
 static
@@ -43,78 +35,32 @@ FromSetup(
     return CONTAINING_RECORD(Interface, COMPONENT_CLASS, Setup);
 }
 
-static
-NetCfgComponentItem **
-FindMembers(
-    _In_ INetCfgImpl *Configuration,
-    _In_ const GUID *ClassGuid)
-{
-    /* TODO: GUID_DEVCLASS_INFRARED, nothing lists its adapters */
-    if (IsEqualGUID(ClassGuid, &GUID_DEVCLASS_NET))
-        return &Configuration->pNet;
-    if (IsEqualGUID(ClassGuid, &GUID_DEVCLASS_NETTRANS))
-        return &Configuration->pProtocol;
-    if (IsEqualGUID(ClassGuid, &GUID_DEVCLASS_NETSERVICE))
-        return &Configuration->pService;
-    if (IsEqualGUID(ClassGuid, &GUID_DEVCLASS_NETCLIENT))
-        return &Configuration->pClient;
-    return NULL;
-}
-
-static
-NetCfgComponentItem *
-FindItem(
-    _In_opt_ NetCfgComponentItem *Item,
-    _In_ PCWSTR ComponentId)
-{
-    while (Item != NULL && (Item->szId == NULL || _wcsicmp(Item->szId, ComponentId) != 0))
-        Item = Item->pNext;
-    return Item;
-}
-
-static
-BOOL
-IsAdapterClass(
-    _In_ const COMPONENT_CLASS *Class)
-{
-    return IsEqualGUID(&Class->ClassGuid, &GUID_DEVCLASS_NET);
-}
-
 /* A component of another software class is there as well, a second installation would double it */
 static
-NetCfgComponentItem *
+COMPONENT *
 FindSoftware(
-    _In_ const INetCfgImpl *Configuration,
+    _In_ const CONFIGURATION *Configuration,
     _In_ PCWSTR ComponentId)
 {
-    NetCfgComponentItem *Item = FindItem(Configuration->pProtocol, ComponentId);
+    COMPONENT *Component = FindComponent(Configuration, &GUID_DEVCLASS_NETTRANS, ComponentId);
 
-    if (Item == NULL)
-        Item = FindItem(Configuration->pService, ComponentId);
-    return Item != NULL ? Item : FindItem(Configuration->pClient, ComponentId);
+    if (Component == NULL)
+        Component = FindComponent(Configuration, &GUID_DEVCLASS_NETSERVICE, ComponentId);
+    return Component != NULL ? Component : FindComponent(Configuration, &GUID_DEVCLASS_NETCLIENT, ComponentId);
 }
 
 static
 HRESULT
-CreateComponent(
-    _In_ const COMPONENT_CLASS *Class,
-    _In_ NetCfgComponentItem *Item,
-    _Out_ INetCfgComponent **Component)
+ReturnComponent(
+    _In_ COMPONENT *Found,
+    _Out_opt_ INetCfgComponent **Component)
 {
-    return INetCfgComponent_Constructor(NULL, &IID_INetCfgComponent, (PVOID *)Component, Item,
-                                        (INetCfg *)Class->Configuration);
-}
-
-static
-BOOL
-HasWriteLock(
-    _In_ const INetCfgImpl *Configuration)
-{
-    MUTANT_BASIC_INFORMATION Lock;
-
-    return Configuration->hMutex != NULL &&
-           NT_SUCCESS(NtQueryMutant(Configuration->hMutex, MutantBasicInformation, &Lock, sizeof(Lock), NULL)) &&
-           Lock.OwnedByCaller;
+    if (Component != NULL)
+    {
+        *Component = &Found->Component;
+        INetCfgComponent_AddRef(*Component);
+    }
+    return S_OK;
 }
 
 static
@@ -122,9 +68,9 @@ HRESULT
 CheckChange(
     _In_ const COMPONENT_CLASS *Class)
 {
-    if (!Class->Configuration->bInitialized)
+    if (!Class->Configuration->Initialized)
         return NETCFG_E_NOT_INITIALIZED;
-    return HasWriteLock(Class->Configuration) ? S_OK : NETCFG_E_NO_WRITE_LOCK;
+    return Class->Configuration->LockHolder != NULL ? S_OK : NETCFG_E_NO_WRITE_LOCK;
 }
 
 /* On whose behalf a component comes or goes. Only an adapter needs nobody */
@@ -135,7 +81,7 @@ CheckOwner(
     _In_opt_ const OBO_TOKEN *Owner)
 {
     if (Owner == NULL)
-        return IsAdapterClass(Class) ? S_OK : E_POINTER;
+        return IsAdapterClass(&Class->ClassGuid) ? S_OK : E_POINTER;
 
     switch (Owner->Type)
     {
@@ -145,7 +91,7 @@ CheckOwner(
         case OBO_COMPONENT:
             if (Owner->pncc == NULL)
                 return E_POINTER;
-            if (((const INetCfgComponentImpl *)Owner->pncc)->pNCfg != (const INetCfg *)Class->Configuration)
+            if (FromInterface(Class->Configuration, Owner->pncc) == NULL)
                 return HRESULT_FROM_WIN32(ERROR_INVALID_HANDLE);
             return S_OK;
 
@@ -174,35 +120,6 @@ ResultOfInstallation(
     if ((Error & SetupError) == SetupError)
         return MAKE_HRESULT(SEVERITY_ERROR, FACILITY_SETUPAPI, HRESULT_CODE(Error));
     return Error != ERROR_SUCCESS ? HRESULT_FROM_WIN32(Error) : E_FAIL;
-}
-
-/* Takes the component that was just installed over from the registry, if it is one of the class */
-static
-NetCfgComponentItem *
-AddInstalledItem(
-    _In_ INetCfgImpl *Configuration,
-    _In_ const GUID *ClassGuid,
-    _In_ PCWSTR ComponentId)
-{
-    NetCfgComponentItem *Items = NULL, *Item, *Next, *New;
-    NetCfgComponentItem **End = FindMembers(Configuration, ClassGuid);
-
-    EnumerateNetworkComponent(ClassGuid, &Items);
-    New = FindItem(Items, ComponentId);
-    for (Item = Items; Item != NULL; Item = Next)
-    {
-        Next = Item->pNext;
-        if (Item != New)
-            FreeComponentItem(Item);
-    }
-    if (New == NULL)
-        return NULL;
-
-    while (*End != NULL)
-        End = &(*End)->pNext;
-    New->pNext = NULL;
-    *End = New;
-    return New;
 }
 
 static
@@ -257,7 +174,7 @@ Class_Release(
 
     if (References == 0)
     {
-        INetCfg_Release((INetCfg *)Class->Configuration);
+        INetCfg_Release(&Class->Configuration->Configuration);
         CoTaskMemFree(Class);
     }
     return References;
@@ -272,20 +189,18 @@ Class_FindComponent(
     INetCfgComponent **Component)
 {
     COMPONENT_CLASS *Class = FromClass(Interface);
-    NetCfgComponentItem *Item;
+    COMPONENT *Found;
 
     if (ComponentId == NULL)
         return E_POINTER;
 
     if (Component != NULL)
         *Component = NULL;
-    if (!Class->Configuration->bInitialized)
+    if (!Class->Configuration->Initialized)
         return NETCFG_E_NOT_INITIALIZED;
 
-    Item = FindItem(*Class->Members, ComponentId);
-    if (Item == NULL)
-        return S_FALSE;
-    return Component != NULL ? CreateComponent(Class, Item, Component) : S_OK;
+    Found = FindComponent(Class->Configuration, &Class->ClassGuid, ComponentId);
+    return Found != NULL ? ReturnComponent(Found, Component) : S_FALSE;
 }
 
 static
@@ -301,11 +216,10 @@ Class_EnumComponents(
         return E_POINTER;
 
     *Enumerator = NULL;
-    if (!Class->Configuration->bInitialized)
+    if (!Class->Configuration->Initialized)
         return NETCFG_E_NOT_INITIALIZED;
 
-    return IEnumNetCfgComponent_Constructor(NULL, &IID_IEnumNetCfgComponent, (PVOID *)Enumerator, *Class->Members,
-                                            (INetCfg *)Class->Configuration);
+    return CreateComponentEnumerator(Class->Configuration, &Class->ClassGuid, Enumerator);
 }
 
 static
@@ -374,18 +288,13 @@ Setup_Install(
     LPCWSTR AnswerSections,
     INetCfgComponent **Component)
 {
-    static const GUID *const SoftwareClasses[] =
-    {
-        &GUID_DEVCLASS_NETTRANS, &GUID_DEVCLASS_NETSERVICE, &GUID_DEVCLASS_NETCLIENT
-    };
     const COMPONENT_CLASS *Class = FromSetup(Interface);
-    NetCfgComponentItem *Item;
-    ULONG Index;
+    COMPONENT *Found;
     HRESULT hr;
 
     if (ComponentId == NULL)
         return E_POINTER;
-    if (Owner == NULL && !IsAdapterClass(Class))
+    if (Owner == NULL && !IsAdapterClass(&Class->ClassGuid))
         return E_POINTER;
     if (*ComponentId == UNICODE_NULL || (AnswerFile == NULL) != (AnswerSections == NULL) ||
         wcslen(ComponentId) >= MAX_COMPONENT_ID)
@@ -402,21 +311,23 @@ Setup_Install(
         return hr;
 
     /* TODO: An adapter needs a device */
-    if (IsAdapterClass(Class))
+    if (IsAdapterClass(&Class->ClassGuid))
         return E_NOTIMPL;
 
     /* TODO: The owner is not recorded, and the setup flags and the answer file are not passed on */
-    Item = FindSoftware(Class->Configuration, ComponentId);
-    if (Item == NULL)
+    Found = FindSoftware(Class->Configuration, ComponentId);
+    if (Found == NULL)
     {
         if (!InstallNetworkComponent(ComponentId))
             return ResultOfInstallation(GetLastError());
-        for (Index = 0; Item == NULL && Index < ARRAYSIZE(SoftwareClasses); Index++)
-            Item = AddInstalledItem(Class->Configuration, SoftwareClasses[Index], ComponentId);
-        if (Item == NULL)
+        hr = ReadComponents(Class->Configuration);
+        if (FAILED(hr))
+            return hr;
+        Found = FindSoftware(Class->Configuration, ComponentId);
+        if (Found == NULL)
             return E_UNEXPECTED;
     }
-    return Component != NULL ? CreateComponent(Class, Item, Component) : S_OK;
+    return ReturnComponent(Found, Component);
 }
 
 static
@@ -472,9 +383,9 @@ INetCfgClass_Constructor(
     REFIID InterfaceId,
     LPVOID *Object,
     const GUID *ClassGuid,
-    INetCfg *Configuration)
+    INetCfg *Interface)
 {
-    NetCfgComponentItem **Members;
+    CONFIGURATION *Configuration = CONTAINING_RECORD(Interface, CONFIGURATION, Configuration);
     COMPONENT_CLASS *Class;
     HRESULT hr;
 
@@ -482,10 +393,9 @@ INetCfgClass_Constructor(
         return E_POINTER;
 
     *Object = NULL;
-    Members = FindMembers((INetCfgImpl *)Configuration, ClassGuid);
-    if (Members == NULL)
+    if (!IsComponentClass(ClassGuid))
         return E_INVALIDARG;
-    if (!((INetCfgImpl *)Configuration)->bInitialized)
+    if (!Configuration->Initialized)
         return NETCFG_E_NOT_INITIALIZED;
 
     Class = CoTaskMemAlloc(sizeof(*Class));
@@ -496,9 +406,8 @@ INetCfgClass_Constructor(
     Class->Setup.lpVtbl = &SetupFunctions;
     Class->References = 1;
     Class->ClassGuid = *ClassGuid;
-    Class->Configuration = (INetCfgImpl *)Configuration;
-    Class->Members = Members;
-    INetCfg_AddRef(Configuration);
+    Class->Configuration = Configuration;
+    INetCfg_AddRef(Interface);
 
     hr = INetCfgClass_QueryInterface(&Class->Class, InterfaceId, Object);
     INetCfgClass_Release(&Class->Class);

@@ -13,8 +13,13 @@ host_c_test(NAME syssetup.netcfg_component SOURCE t_netcfg_component.c
             OPTIONS -fsanitize=address -fno-omit-frame-pointer LIBS -fsanitize=address)
 
 set(NetCfg ${LIBERNT_HOST_SOURCE_ROOT}/dll/win32/netcfgx)
+set(NetCfgSources ${NetCfg}/configuration.c ${NetCfg}/componentlist.c ${NetCfg}/component.c ${NetCfg}/componentbindings.c
+                  ${NetCfg}/componentenum.c ${LIBERNT_HOST_SOURCE_ROOT}/sdk/lib/uuid/otherguids.c)
 host_c_test(NAME syssetup.component_class SOURCE t_component_class.c
             DEFINES UNICODE _UNICODE _WINSOCK2API_ _WINSOCKAPI_ INCLUDES ${NetCfg}
-            SOURCES ${NetCfg}/componentclass.c ${NetCfg}/netcfg_iface.c ${NetCfg}/inetcfgcomp_iface.c
-                    ${LIBERNT_HOST_SOURCE_ROOT}/sdk/lib/uuid/otherguids.c
+            SOURCES ${NetCfg}/componentclass.c ${NetCfgSources}
+            OPTIONS -fsanitize=address -fno-omit-frame-pointer LIBS -fsanitize=address)
+host_c_test(NAME syssetup.network_configuration SOURCE t_network_configuration.c
+            DEFINES UNICODE _UNICODE _WINSOCK2API_ _WINSOCKAPI_ INCLUDES ${NetCfg}
+            SOURCES ${NetCfgSources}
             OPTIONS -fsanitize=address -fno-omit-frame-pointer LIBS -fsanitize=address)

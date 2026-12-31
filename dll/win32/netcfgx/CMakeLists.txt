@@ -8,14 +8,18 @@ list(APPEND SOURCE
     classfactory.c
     installer.c
     netinstall.c
-    netcfg_iface.c
+    configuration.c
+    componentlist.c
+    component.c
+    componentbindings.c
+    componentenum.c
     netcfgbindinginterface_iface.c
     netcfgbindingpath_iface.c
     componentclass.c
-    inetcfgcomp_iface.c
     tcpipconf_notify.c
     propertypage.c
     precomp.h
+    configuration.h
     ${CMAKE_CURRENT_BINARY_DIR}/netcfgx_stubs.c)
 
 add_library(netcfgx MODULE
