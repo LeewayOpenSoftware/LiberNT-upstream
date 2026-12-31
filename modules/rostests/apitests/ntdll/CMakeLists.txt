@@ -108,6 +108,9 @@ list(APPEND SOURCE
     LdrLoadDll.c
     LdrLoadILonlyEntryPoint.c
     LdrLoadILonlyLegacyStamp.c
+    LdrArguments.c
+    LdrLoadedModules.c
+    LdrLongNames.c
     LdrModuleLockFileOpen.c
     LdrQueryProcessModuleInformation.c
     LdrTlsVector.c
