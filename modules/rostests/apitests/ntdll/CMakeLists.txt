@@ -417,6 +417,7 @@ list(APPEND SOURCE
     WorkingSetWatch.c
     WorkingSetWatchRecords.c
     StackOverflow.c
+    SuspendedPageWriter.c
     StackProbe.c
     UserStackGuard.c
     SystemInfo.c
