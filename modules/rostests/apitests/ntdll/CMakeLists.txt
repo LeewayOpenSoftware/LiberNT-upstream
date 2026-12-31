@@ -111,8 +111,10 @@ list(APPEND SOURCE
     LdrArguments.c
     LdrLoadedModules.c
     LdrLongNames.c
+    LdrOptionValues.c
     LdrModuleLockFileOpen.c
     LdrQueryProcessModuleInformation.c
+    LdrTlsSlots.c
     LdrTlsVector.c
     ResourceFile.c
     Breakpoint.c

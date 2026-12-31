@@ -526,7 +526,8 @@ NTAPI
 MmCreatePeb(
     _In_ PEPROCESS Process,
     _In_ PINITIAL_PEB InitialPeb,
-    _Out_ PPEB *BasePeb);
+    _Out_ PPEB *BasePeb,
+    _Out_ PKAFFINITY ImageAffinity);
 
 BOOLEAN
 NTAPI
