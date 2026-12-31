@@ -80,6 +80,12 @@ NTSTATUS NtfsFileRecordGetBasicInformation(NtfsFileRecord *Record, PNtfsFileBasi
     return STATUS_SUCCESS;
 }
 
+BOOLEAN NTAPI MmCanFileBeTruncated(PSECTION_OBJECT_POINTERS Pointers, PLARGE_INTEGER Size)
+{
+    HOST_CHECK(Pointers == &Main.SectionObjectPointers && !Size->QuadPart && !Deletes && !Sizes);
+    return TRUE;
+}
+
 NTSTATUS NtfsFileRecordRefresh(PNtfsFileRecord Record, PNtfsFileRecord Source)
 {
     CheckAccess(Record);

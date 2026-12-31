@@ -14,7 +14,7 @@ static StreamContextBlock Stream;
 static ULONG Attributes, Reads, Listings, Truncations, Writes;
 static NTSTATUS ReadStatus, BackingStatus;
 static ULONGLONG Size;
-static BOOLEAN Backed, Refreshed, Destroyed, InOverwrite;
+static BOOLEAN Backed, Refreshed, Destroyed, InOverwrite, Mapped;
 static FileRecordHeader Original, Fresh;
 static NtfsFileRecord *FreshRecord = (PNtfsFileRecord)&Fresh;
 
@@ -41,6 +41,14 @@ VOID NtfsFileRecordDestroy(PNtfsFileRecord Record)
 {
     HOST_CHECK(Record == FreshRecord && !Destroyed);
     Destroyed = TRUE;
+}
+
+BOOLEAN NTAPI MmCanFileBeTruncated(PSECTION_OBJECT_POINTERS Pointers, PLARGE_INTEGER NewSize)
+{
+    HOST_CHECK(ExIsResourceAcquiredExclusiveLite(&Stream.MainResource));
+    HOST_CHECK(Pointers == &Stream.SectionObjectPointers && !NewSize->QuadPart);
+    HOST_CHECK(Backed && !Listings && !Truncations && !Writes);
+    return !Mapped;
 }
 
 NTSTATUS NtfsFileRecordRefresh(PNtfsFileRecord Record, PNtfsFileRecord Source)
@@ -231,6 +239,11 @@ int main(void)
     CheckOverwrite(FILE_OVERWRITE_IF, Both, Both, STATUS_SUCCESS, STATUS_SUCCESS);
     CheckOverwrite(FILE_OVERWRITE, 0, 0, STATUS_SUCCESS, STATUS_SUCCESS);
     CheckOverwrite(FILE_SUPERSEDE, 0, Both, STATUS_IO_DEVICE_ERROR, STATUS_IO_DEVICE_ERROR);
+
+    Mapped = TRUE;
+    CheckOverwrite(FILE_OVERWRITE, 0, 0, STATUS_SUCCESS, STATUS_USER_MAPPED_FILE);
+    CheckOverwrite(FILE_SUPERSEDE, 0, 0, STATUS_SUCCESS, STATUS_USER_MAPPED_FILE);
+    Mapped = FALSE;
 
     BackingStatus = STATUS_IO_DEVICE_ERROR;
     CheckOverwrite(FILE_SUPERSEDE, 0, Both, STATUS_SUCCESS, STATUS_IO_DEVICE_ERROR);
