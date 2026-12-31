@@ -69,14 +69,13 @@ host_c_test(NAME explorer.trayclock_minute SOURCE t_trayclock_minute.cpp COMPONE
             INCLUDES ${CMAKE_CURRENT_SOURCE_DIR}/include ${LIBERNT_HOST_SOURCE_ROOT}/sdk/lib/atl
             DEFINES _ATL_NO_EXCEPTIONS
             OPTIONS -fno-access-control)
-host_extract(format_enum.inc SOURCE "${LIBERNT_HOST_SOURCE_ROOT}/dll/win32/shell32/CIDLDataObj.cpp"
-    FUNCTIONS IEnumFORMATETCImpl::IEnumFORMATETCImpl IEnumFORMATETCImpl::~IEnumFORMATETCImpl
-              IEnumFORMATETCImpl::Initialize IEnumFORMATETCImpl::Next)
-add_executable(shell32_format_enum t_format_enum.cpp format_enum.inc)
-target_include_directories(shell32_format_enum PRIVATE "${CMAKE_CURRENT_BINARY_DIR}" "${HOSTWDK_DIR}/include")
-target_compile_definitions(shell32_format_enum PRIVATE __LIBERNT__)
-target_compile_options(shell32_format_enum PRIVATE -Wall -Wextra -Werror)
-add_test(NAME shell32.format_enum COMMAND shell32_format_enum)
+# The socket headers collide with those of the host
+host_c_test(NAME shell32.format_enum SOURCE t_format_enum.cpp
+    SOURCES ../shelllink/guids.c ${LIBERNT_HOST_SOURCE_ROOT}/sdk/lib/uuid/undoc.c
+    INCLUDES ${CMAKE_CURRENT_SOURCE_DIR}/include ${LIBERNT_HOST_SOURCE_ROOT}/sdk/lib/atl
+             ${LIBERNT_HOST_SOURCE_ROOT}/dll/win32/shell32
+    DEFINES _ATL_NO_EXCEPTIONS UNICODE _UNICODE _WINSOCKAPI_ _WINSOCK2API_
+    OPTIONS -fsanitize=address -fno-omit-frame-pointer LIBS -fsanitize=address)
 
 find_package(Threads REQUIRED)
 host_extract(${CMAKE_CURRENT_BINARY_DIR}/link_error_mode.inc

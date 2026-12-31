@@ -51,6 +51,7 @@ list(APPEND SHELL_SOURCE
     CKnownFolderManager.cpp
     CQueryAssociations.cpp
     CShellItem.cpp
+    itemarray.cpp
     CShellLink.cpp
     CStructuredQuery.cpp
     folders/CDesktopFolder.cpp

@@ -25,6 +25,13 @@ host_c_test(NAME shell32.copy_move_menu SOURCE t_copy_move_menu.cpp
     DEFINES _ATL_NO_EXCEPTIONS UNICODE _UNICODE _WINSOCKAPI_ _WINSOCK2API_
     OPTIONS -fsanitize=address -fno-omit-frame-pointer LIBS -fsanitize=address)
 
+host_c_test(NAME shell32.data_object SOURCE t_data_object.cpp
+    SOURCES ../shelllink/guids.c ${LIBERNT_HOST_SOURCE_ROOT}/sdk/lib/uuid/undoc.c
+    INCLUDES ${LIBERNT_HOST_SOURCE_ROOT}/submodules/host-tests/explorer/include ${LIBERNT_HOST_SOURCE_ROOT}/sdk/lib/atl
+             ${LIBERNT_HOST_SOURCE_ROOT}/dll/win32/shell32
+    DEFINES _ATL_NO_EXCEPTIONS UNICODE _UNICODE _WINSOCKAPI_ _WINSOCK2API_
+    OPTIONS -fsanitize=address -fno-omit-frame-pointer LIBS -fsanitize=address)
+
 host_extract(${CMAKE_CURRENT_BINARY_DIR}/ticket_types.h SOURCE ${LIBERNT_HOST_SOURCE_ROOT}/dll/win32/shell32/shelldesktop/CChangeNotifyServer.h
     BLOCKS "#define DWORD_ALIGNMENT" "#define DELITICKET_MAGIC")
 host_extract(${CMAKE_CURRENT_BINARY_DIR}/ticket_create.h SOURCE ${LIBERNT_HOST_SOURCE_ROOT}/dll/win32/shell32/changenotify.cpp
