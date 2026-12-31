@@ -29,6 +29,7 @@ extern void func_ConnectMessages(void);
 extern void func_OverlappedIoctl(void);
 extern void func_SocketOptionValues(void);
 extern void func_ProtocolOptions(void);
+extern void func_HandleContexts(void);
 extern void func_SocketCalls(void);
 extern void func_SocketMessages(void);
 extern void func_SocketSelections(void);
@@ -117,6 +118,7 @@ const struct test winetest_testlist[] =
     { "OverlappedIoctl", func_OverlappedIoctl },
     { "SocketOptionValues", func_SocketOptionValues },
     { "ProtocolOptions", func_ProtocolOptions },
+    { "HandleContexts", func_HandleContexts },
     { "SocketCalls", func_SocketCalls },
     { "SocketMessages", func_SocketMessages },
     { "SocketSelections", func_SocketSelections },

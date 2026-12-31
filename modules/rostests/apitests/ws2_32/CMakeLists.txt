@@ -27,6 +27,7 @@ list(APPEND SOURCE
     OverlappedIoctl.c
     SocketOptionValues.c
     ProtocolOptions.c
+    HandleContexts.c
     SocketCalls.c
     SocketMessages.c
     SocketSelections.c
