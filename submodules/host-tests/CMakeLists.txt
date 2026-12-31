@@ -144,6 +144,7 @@ option(HOST_TEST_HDAUDIO "Build native HD Audio driver tests" ON)
 option(HOST_TEST_NETIO "Build native network I/O tests" ON)
 option(HOST_TEST_ATAPI "Build native ATA port driver tests" ON)
 option(HOST_TEST_DISK "Build native disk class driver tests" ON)
+option(HOST_TEST_AFD "Build native socket driver tests" ON)
 option(HOST_TEST_MSAFD "Build native socket provider tests" ON)
 option(HOST_TEST_SFFDISK "Build native SD storage driver tests" ON)
 option(HOST_TEST_VHDMP "Build native virtual hard disk driver tests" ON)
@@ -440,6 +441,10 @@ endif()
 
 if(BUILD_TESTING AND HOST_TEST_DISK)
     add_subdirectory(disk)
+endif()
+
+if(BUILD_TESTING AND HOST_TEST_AFD)
+    add_subdirectory(afd)
 endif()
 
 if(BUILD_TESTING AND HOST_TEST_MSAFD)

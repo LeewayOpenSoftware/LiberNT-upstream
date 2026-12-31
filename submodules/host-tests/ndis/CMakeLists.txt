@@ -25,7 +25,7 @@ add_test(NAME ndis.poll COMMAND ndis_poll)
 
 add_executable(afd_sendwindow afd/sendwindow-test.c
     ${LIBERNT_HOST_SOURCE_ROOT}/drivers/network/afd/afd/sendwindow.c)
-target_include_directories(afd_sendwindow PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/afd)
+target_include_directories(afd_sendwindow PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/afd ${LIBERNT_HOST_SOURCE_ROOT}/drivers/network/afd/include)
 target_compile_options(afd_sendwindow PRIVATE -Wall -Wextra -UNDEBUG)
 add_test(NAME afd.send_window_lifetime COMMAND afd_sendwindow)
 
