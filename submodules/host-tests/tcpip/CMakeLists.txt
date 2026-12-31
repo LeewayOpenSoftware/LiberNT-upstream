@@ -52,6 +52,13 @@ target_compile_definitions(tcpip_connect_refused PRIVATE __LIBERNT__ LWIP_HOOK_F
 target_compile_features(tcpip_connect_refused PRIVATE c_std_11)
 add_test(NAME tcpip.connect_refused COMMAND tcpip_connect_refused)
 
+host_c_test(NAME tcpip.timers SOURCE t_timers.c
+    SOURCES "${core}/timeouts.c" "${core}/mem.c" "${core}/memp.c" "${core}/def.c"
+    INCLUDES "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}" "${tcpip}/lwip/src/include"
+    DEFINES __LIBERNT__ LWIP_HOOK_FILENAME="test-hooks.h" NO_SYS=1 SYS_LIGHTWEIGHT_PROT=0 LWIP_TIMERS=1
+        LWIP_SOCKET=0 LWIP_NETCONN=0 LWIP_ARP=0 IP_REASSEMBLY=0 TCP_QUEUE_OOSEQ=0 MEM_LIBC_MALLOC=1 MEMP_MEM_MALLOC=1 LWIP_STATS=0
+        LWIP_DONT_PROVIDE_BYTEORDER_FUNCTIONS)
+
 file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/ipv4/nldef.h" CONTENT "")
 file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/ipv4/tcpip_undoc.h" CONTENT "")
 add_library(tcpip_route_common OBJECT ipv4/route-fixture.c "${tcpip}/ip/ipv4/route.c" "${tcpip}/ip/ipv4/source.c")
