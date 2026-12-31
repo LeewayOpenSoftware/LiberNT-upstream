@@ -17,6 +17,13 @@ host_c_test(NAME shell32.background_icons SOURCE t_background_icons.cpp
     INCLUDES ${LIBERNT_HOST_SOURCE_ROOT}/submodules/host-tests/explorer/include ${LIBERNT_HOST_SOURCE_ROOT}/sdk/lib/atl ${LIBERNT_HOST_SOURCE_ROOT}/dll/win32/shell32
     DEFINES _ATL_NO_EXCEPTIONS UNICODE _UNICODE __u_char_defined _SYS_SELECT_H __timeval_defined)
 
+host_c_test(NAME shell32.default_context_menu SOURCE t_default_context_menu.cpp
+    SOURCES ../shelllink/guids.c ${LIBERNT_HOST_SOURCE_ROOT}/sdk/lib/uuid/undoc.c
+    INCLUDES ${LIBERNT_HOST_SOURCE_ROOT}/submodules/host-tests/explorer/include ${LIBERNT_HOST_SOURCE_ROOT}/sdk/lib/atl
+             ${LIBERNT_HOST_SOURCE_ROOT}/dll/win32/shell32 ${LIBERNT_HOST_SOURCE_ROOT}/base/shell/shellframe
+    DEFINES _ATL_NO_EXCEPTIONS UNICODE _UNICODE _WINSOCKAPI_ _WINSOCK2API_
+    OPTIONS -fsanitize=address -fno-omit-frame-pointer LIBS -fsanitize=address)
+
 host_extract(${CMAKE_CURRENT_BINARY_DIR}/ticket_types.h SOURCE ${LIBERNT_HOST_SOURCE_ROOT}/dll/win32/shell32/shelldesktop/CChangeNotifyServer.h
     BLOCKS "#define DWORD_ALIGNMENT" "#define DELITICKET_MAGIC")
 host_extract(${CMAKE_CURRENT_BINARY_DIR}/ticket_create.h SOURCE ${LIBERNT_HOST_SOURCE_ROOT}/dll/win32/shell32/changenotify.cpp
